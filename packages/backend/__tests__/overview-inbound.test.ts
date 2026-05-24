@@ -36,8 +36,21 @@ describe("Overview inbound data", () => {
     const workspaceCount = await t.run(async (ctx) => (await ctx.db.query("organizations").take(2)).length);
     expect(workspaceCount).toBe(1);
 
+    const period = await t.query(api.overviewMetrics.getPreview, { days: 7 });
+    expect(period?.metrics.inbound).toMatchObject({
+      value: 14_800,
+      rows: [
+        { label: "ID", value: 8_400 },
+        { label: "SG", value: 2_600 },
+        { label: "MY", value: 1_900 },
+        { label: "AU", value: 1_100 },
+        { label: "US", value: 800 },
+      ],
+    });
+
     vi.stubEnv("CONVEX_CLOUD_URL", "https://test.convex.cloud");
     await expect(t.query(api.dashboard.getOverviewInboundPreview, {})).rejects.toThrow("only available");
+    await expect(t.query(api.overviewMetrics.getPreview, { days: 7 })).rejects.toThrow("only available");
     await expect(t.mutation(internal.dashboard.seedOverviewInboundPreview, {})).rejects.toThrow("only available");
   });
 
@@ -103,6 +116,31 @@ describe("Overview inbound data", () => {
     ]);
     expect(result.series.slice(-2).map(({ count }) => count)).toEqual([100, 512]);
     await expect(t.query(api.dashboard.getOverviewInboundState, {})).rejects.toThrow("Unauthenticated");
+
+    const [before, during] = [Date.UTC(2026, 10, 15), Date.UTC(2026, 10, 22)];
+    await t.run(async (ctx) => {
+      for (const [eventKey, org, receivedAt, normalizedAt] of [
+        ["old-event", organizationId, before, before + 50],
+        ["processed-event", organizationId, during, during + 40],
+        ["pending-event", organizationId, during, undefined],
+        ["other-workspace-event", otherOrgId, during, during + 100],
+      ] as const) {
+        await ctx.db.insert("whatsappWebhookEvents", {
+          organizationId: org, eventKey, eventType: "messages", signatureValid: true,
+          processingStatus: normalizedAt === undefined ? "received" : "normalized",
+          attemptCount: 3, mediaDownloadStatus: "not_applicable", mediaDownloadPriority: "normal",
+          rawPayload: "{}", receivedAt, lastReceivedAt: receivedAt, normalizedAt, createdAt: receivedAt, updatedAt: receivedAt,
+        });
+      }
+    });
+    const overview = await member.query(api.overviewMetrics.get, { days: 7 });
+    expect(overview.to).toBe(Date.UTC(2026, 10, 23));
+    expect(overview.from).toBe(Date.UTC(2026, 10, 16));
+    expect(overview.metrics.inbound).toMatchObject({ value: 12, rows: [{ label: "ID", value: 12 }] });
+    expect(overview.metrics.webhookEvents).toMatchObject({ value: 1, previous: 1, denominator: 2 });
+    expect(overview.metrics.webhookLatency).toMatchObject({ value: 40, previous: 50 });
+    expect(overview.metrics.resolution).toBeUndefined();
+    await expect(t.query(api.overviewMetrics.get, { days: 7 })).rejects.toThrow("Unauthenticated");
 
     await t.run((ctx) => ctx.db.patch(today, { inboundMessageCount: 513 }));
     await expect(member.query(api.dashboard.getOverviewInboundState, {})).resolves.toMatchObject({

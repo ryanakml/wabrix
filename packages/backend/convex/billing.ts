@@ -227,6 +227,9 @@ async function incrementUsageCounters(
     updatedAt: now,
   };
 
+  const country = increments.inboundCountryCode;
+  const countryKey = country && /^[A-Z]{2}$/.test(country) ? country : "ZZ";
+
   if (inboundCount) {
     const day = new Date(now);
     day.setUTCHours(0, 0, 0, 0);
@@ -238,19 +241,20 @@ async function incrementUsageCounters(
       )
       .unique();
 
+    const prior = inbound?.byCountry ?? {};
+    const byCountry = { ...prior, [countryKey]: (prior[countryKey] ?? 0) + inboundCount };
     if (inbound) {
-      await ctx.db.patch(inbound._id, { count: inbound.count + inboundCount });
+      await ctx.db.patch(inbound._id, { count: inbound.count + inboundCount, byCountry });
     } else {
       await ctx.db.insert("inboundDailyCounts", {
         organizationId,
         dayStart,
         count: inboundCount,
+        byCountry,
       });
     }
   }
 
-  const country = increments.inboundCountryCode;
-  const countryKey = country && /^[A-Z]{2}$/.test(country) ? country : "ZZ";
   const previousCountryCounts = counter?.inboundByCountry ?? {};
   const countryCounts = inboundCount
     ? {

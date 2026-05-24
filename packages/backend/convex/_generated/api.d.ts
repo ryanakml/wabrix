@@ -31,6 +31,7 @@ import type * as notifications from "../notifications.js";
 import type * as orchestrator from "../orchestrator.js";
 import type * as orchestratorAction from "../orchestratorAction.js";
 import type * as outbound from "../outbound.js";
+import type * as overviewMetrics from "../overviewMetrics.js";
 import type * as outboundAction from "../outboundAction.js";
 import type * as rbac from "../rbac.js";
 import type * as users from "../users.js";
@@ -68,6 +69,7 @@ declare const fullApi: ApiFromModules<{
   orchestrator: typeof orchestrator;
   orchestratorAction: typeof orchestratorAction;
   outbound: typeof outbound;
+  overviewMetrics: typeof overviewMetrics;
   outboundAction: typeof outboundAction;
   rbac: typeof rbac;
   users: typeof users;
