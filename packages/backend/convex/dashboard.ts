@@ -268,7 +268,7 @@ export const getOverviewInboundState = query({
   },
 });
 
-function requireLocalOverviewPreview() {
+export function requireLocalOverviewPreview() {
   const deployment = process.env.CONVEX_CLOUD_URL ?? "";
   if (process.env.OVERVIEW_LOCAL_PREVIEW !== "true" ||
     !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/.test(deployment)) {
@@ -355,14 +355,17 @@ export const seedOverviewInboundPreview = internalMutation({
       { dayStart: Date.UTC(2026, 10, 22), count: 14800 },
     ];
     for (const { dayStart, count } of daily) {
+      const byCountry = dayStart === Date.UTC(2026, 10, 22)
+        ? { ID: 8400, SG: 2600, MY: 1900, AU: 1100, US: 800 }
+        : undefined;
       const existing = await ctx.db
         .query("inboundDailyCounts")
         .withIndex("by_organizationId_and_dayStart", (q) =>
           q.eq("organizationId", organizationId).eq("dayStart", dayStart),
         )
         .unique();
-      if (existing) await ctx.db.patch(existing._id, { count });
-      else await ctx.db.insert("inboundDailyCounts", { organizationId, dayStart, count });
+      if (existing) await ctx.db.patch(existing._id, { count, byCountry });
+      else await ctx.db.insert("inboundDailyCounts", { organizationId, dayStart, count, byCountry });
     }
   },
 });

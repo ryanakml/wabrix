@@ -1,7 +1,8 @@
 import { Component, useState, type ReactNode } from 'react';
 import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useUser } from '@clerk/clerk-react';
-import { ConvexReactClient } from 'convex/react';
+import { ConvexProvider, ConvexReactClient, useConvexAuth, useQuery } from 'convex/react';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
+import { api } from '@wabrix/backend/convex/_generated/api';
 import type { Period } from '../overview/metrics';
 import { HomePage, type HomePageProps } from './HomePage';
 
@@ -10,6 +11,9 @@ type HomeProps = Omit<HomePageProps, 'days' | 'onPeriodChange'>;
 const convexUrl = import.meta.env.VITE_CONVEX_URL?.trim();
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim();
 const liveClient = convexUrl && clerkKey ? new ConvexReactClient(convexUrl) : undefined;
+const previewUrl = import.meta.env.DEV ? import.meta.env.VITE_OVERVIEW_PREVIEW_URL?.trim() : undefined;
+const previewClient = previewUrl && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/.test(previewUrl)
+  ? new ConvexReactClient(previewUrl) : undefined;
 
 class OverviewQueryBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -24,6 +28,17 @@ class OverviewQueryBoundary extends Component<
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+
+function SeededHomePage(props: HomePageProps) {
+  const snapshot = useQuery(api.overviewMetrics.getPreview, { days: props.days });
+  return <HomePage {...props} snapshot={snapshot ?? undefined} dataMode="seeded" />;
+}
+
+function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string }) {
+  const { isAuthenticated } = useConvexAuth();
+  const snapshot = useQuery(api.overviewMetrics.get, isAuthenticated ? { days: props.days } : 'skip');
+  return <HomePage {...props} snapshot={snapshot?.clerkOrgId === orgId ? snapshot : undefined} />;
 }
 
 function LiveHomePage(props: HomePageProps) {
@@ -41,7 +56,12 @@ function LiveHomePage(props: HomePageProps) {
     )
   );
   const homeProps = { ...props, overviewControls: controls, greetingName: user?.firstName ?? undefined };
-  return <HomePage key={orgId ?? 'guest'} {...homeProps} />;
+  if (!isSignedIn || !orgId) return <HomePage {...homeProps} />;
+  return (
+    <OverviewQueryBoundary key={orgId} fallback={<HomePage {...homeProps} />}>
+      <WorkspaceHomePage {...homeProps} orgId={orgId} />
+    </OverviewQueryBoundary>
+  );
 }
 
 export function ConnectedHomePage(props: HomeProps) {
@@ -49,6 +69,16 @@ export function ConnectedHomePage(props: HomeProps) {
   const homeProps = { ...props, days, onPeriodChange: setDays };
   const preview = new URLSearchParams(window.location.search).get('preview');
   if (preview === 'demo') return <HomePage {...homeProps} dataMode="demo" />;
+
+  if (preview === 'seeded' && previewClient) {
+    return (
+      <ConvexProvider client={previewClient}>
+        <OverviewQueryBoundary fallback={<HomePage {...homeProps} dataMode="seeded" />}>
+          <SeededHomePage {...homeProps} />
+        </OverviewQueryBoundary>
+      </ConvexProvider>
+    );
+  }
 
   if (preview !== 'seeded' && liveClient && clerkKey) {
     return (

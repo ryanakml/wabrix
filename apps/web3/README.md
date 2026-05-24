@@ -13,11 +13,11 @@ Vite prefers port 5180. Open `/#dashboard/overview` for the Overview or `/` for 
 
 ## Overview data
 
-Set `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY` using `.env.example` to connect inbound volume to the active Clerk workspace. Use `/?preview=demo#dashboard/overview` for the original sample values. Live percentage changes use the same number of completed UTC days in both months and require daily counts that reconcile with the monthly counters.
+Set `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY` from `.env.example` to connect to the active Clerk workspace. Overview compares the last 7, 30, or 90 completed UTC days with the preceding period of equal length. Needs Attention checks open conversations now and failed outbound messages in the selected period.
 
-Country ranks the five busiest phone numbering regions for inbound messages in the current UTC month. Numbers with an undetermined region count under Unknown. The breakdown uses sample values with a red dot when the stored country counts do not cover the full monthly inbound total.
+Use `/?preview=demo#dashboard/overview` for the illustrative dataset. Missing workspace metrics show **Not enough data**. Country ranks phone numbering regions and requires daily geography coverage for every counted message.
 
-For a database-backed preview, use a separate local Convex deployment containing the backend functions. Enable the fixture and seed it from that local project, then start Web 3 with its local Convex URL. The fixture recreates the original November volume without creating customer conversations. [Local Convex deployments](https://docs.convex.dev/cli/local-deployments)
+For a database-backed preview, use a separate local Convex deployment containing the backend functions. Enable the fixture and seed it from that local project, then start Web 3 with its local Convex URL. The fixture stores inbound rollups for November 2026 without creating customer conversations. Choose Last 7 days to see the seeded 14.8K total and matching country breakdown. [Local Convex deployments](https://docs.convex.dev/cli/local-deployments)
 
 ```sh
 pnpm exec convex env set OVERVIEW_LOCAL_PREVIEW true

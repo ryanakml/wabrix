@@ -333,6 +333,7 @@ export default defineSchema({
   })
     .index("by_org", ["organizationId"])
     .index("by_org_wa_id", ["organizationId", "waId"])
+    .index("by_organizationId_and_createdAt", ["organizationId", "createdAt"])
     .index("by_active_conversation", ["activeConversationId"]),
 
   conversations: defineTable({
@@ -371,6 +372,7 @@ export default defineSchema({
   })
     .index("by_org_last_message_at", ["organizationId", "lastMessageAt"])
     .index("by_org_last_inbound_at", ["organizationId", "lastInboundAt"])
+    .index("by_organizationId_and_status", ["organizationId", "status"])
     .index("by_contact", ["contactId"]),
 
   conversationNotes: defineTable({
@@ -786,6 +788,7 @@ export default defineSchema({
     organizationId: v.id("organizations"),
     dayStart: v.number(),
     count: v.number(),
+    byCountry: v.optional(v.record(v.string(), v.number())),
   }).index("by_organizationId_and_dayStart", ["organizationId", "dayStart"]),
 
   billingEvents: defineTable({
