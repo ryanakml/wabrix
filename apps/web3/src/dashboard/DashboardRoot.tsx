@@ -67,7 +67,6 @@ export const DashboardRoot: React.FC = () => {
 
   // Global Steep "Ask anything" Right Split Island State
   const [isAskIslandOpen, setIsAskIslandOpen] = useState(false);
-  const [activeAiSessionId, setActiveAiSessionId] = useState<string | null>('session-analytics-1');
 
   // Sync active tab with URL hash
   useEffect(() => {
@@ -277,13 +276,7 @@ export const DashboardRoot: React.FC = () => {
                     setIsSettingsOpen(true);
                   }}
                   onTryDemoData={() => {}}
-                  onNavigateToInbox={() => handleSelectTab('inbox')}
-                  onNavigateToBotStudio={() => handleSelectTab('steep-ai')}
                   onNavigateToKnowledge={() => handleSelectTab('knowledge')}
-                  onOpenAiSession={(sessionId) => {
-                    setActiveAiSessionId(sessionId);
-                    setIsAskIslandOpen(true);
-                  }}
                   onInviteTeammate={() => {
                     setSettingsTab('members');
                     setIsSettingsOpen(true);
@@ -338,7 +331,7 @@ export const DashboardRoot: React.FC = () => {
             {activeTab !== 'steep-ai' && (
               <AskAnythingIsland
                 isOpen={isAskIslandOpen}
-                initialSessionId={activeAiSessionId}
+                initialSessionId="session-analytics-1"
                 onClose={() => setIsAskIslandOpen(false)}
               />
             )}
