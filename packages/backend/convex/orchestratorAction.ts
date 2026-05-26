@@ -287,6 +287,7 @@ async function runBotReplyOrchestratorHandler(
       },
     );
 
+    const startedAt = Date.now();
     const draft = await createBotReplyDraft({
       runtimeState,
       latestUserMessage: claim.latestUserMessage,
@@ -296,6 +297,7 @@ async function runBotReplyOrchestratorHandler(
       embeddingApiKey,
     });
 
+    const latencyMs = Date.now() - startedAt;
     await ctx.runMutation(internal.knowledge.logKnowledgeUsage, {
       organizationId: claim.organizationId,
       botId: claim.botId,
@@ -317,6 +319,7 @@ async function runBotReplyOrchestratorHandler(
           provider: draft.selectedProvider,
           model: draft.selectedModel,
           status: "success",
+          latencyMs,
         },
       ],
       ragContextUsed: draft.ragContextUsed,
@@ -354,6 +357,7 @@ async function runBotReplyOrchestratorHandler(
         claimedLastInboundAt: claim.claimedLastInboundAt,
         latestUserMessageId: claim.latestUserMessageId,
         content: draft.content,
+        overviewAiReply: { latencyMs, sourceIds: draft.matchedSourceIds, sourceMessageId: claim.latestUserMessageId },
       },
     );
   } catch (error) {

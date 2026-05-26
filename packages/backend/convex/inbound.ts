@@ -709,7 +709,7 @@ export async function processStoredWhatsappWebhookEvent(
   await ctx.db.patch(webhookEvent._id, {
     processingStatus:
       createdMediaRecords > 0 ? "normalized_media_queued" : "normalized",
-    normalizedAt: Date.now(),
+    normalizedAt: webhookEvent.normalizedAt ?? Date.now(),
     updatedAt: Date.now(),
   });
 

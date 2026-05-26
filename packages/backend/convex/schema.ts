@@ -17,6 +17,7 @@ export default defineSchema({
     name: v.string(),
     slug: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
+    overviewFirstResponseSlaMs: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_clerk_org_id", ["clerkOrgId"]),
@@ -44,7 +45,44 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_org", ["orgId"])
+    .index("by_orgId_and_action_and_createdAt", ["orgId", "action", "createdAt"])
     .index("by_clerk_user", ["clerkUserId"]),
+
+  overviewOperatingCosts: defineTable({
+    organizationId: v.id("organizations"),
+    dayStart: v.number(),
+    modelUsd: v.number(),
+    transcriptionUsd: v.number(),
+    retrievalUsd: v.number(),
+    reference: v.string(),
+    recordedByUserId: v.id("users"),
+    updatedAt: v.number(),
+  }).index("by_organizationId_and_dayStart", ["organizationId", "dayStart"]),
+
+  overviewKnowledgeReviews: defineTable({
+    organizationId: v.id("organizations"),
+    userMessageId: v.id("messages"),
+    replyId: v.optional(v.id("messages")),
+    reviewedByUserId: v.id("users"),
+    groundednessPassed: v.optional(v.boolean()),
+    knowledgeOutcome: v.optional(v.union(v.literal("met"), v.literal("missing_knowledge"), v.literal("other"))),
+    gapTopic: v.optional(v.string()),
+    evidence: v.string(),
+    messageAt: v.number(),
+    reviewedAt: v.number(),
+  })
+    .index("by_userMessageId", ["userMessageId"])
+    .index("by_organizationId_and_messageAt", ["organizationId", "messageAt"]),
+
+  overviewAnalysisSessions: defineTable({
+    organizationId: v.id("organizations"),
+    userId: v.id("users"),
+    question: v.string(),
+    answer: v.string(),
+    from: v.number(),
+    to: v.number(),
+    createdAt: v.number(),
+  }).index("by_organizationId_and_userId_and_createdAt", ["organizationId", "userId", "createdAt"]),
 
   botProfiles: defineTable({
     organizationId: v.id("organizations"),
@@ -364,6 +402,16 @@ export default defineSchema({
     lastAutoReplyInboundMessageId: v.optional(v.id("messages")),
     serviceWindowExpiresAt: v.optional(v.number()),
     serviceWindowExpiringSoon: v.boolean(),
+    overviewCompletedAt: v.optional(v.number()),
+    overviewResolution: v.optional(v.union(
+      v.literal("ai_only"), v.literal("human"), v.literal("unresolved"), v.literal("excluded"),
+    )),
+    overviewResolutionEvidence: v.optional(v.string()),
+    firstReplySentAt: v.optional(v.number()),
+    firstReplyTiming: v.optional(v.object({
+      actor: v.union(v.literal("assistant"), v.literal("agent")),
+      elapsedMs: v.number(),
+    })),
     lastMessageAt: v.number(),
     lastInboundAt: v.number(),
     lastMessagePreview: v.optional(v.string()),
@@ -373,6 +421,8 @@ export default defineSchema({
     .index("by_org_last_message_at", ["organizationId", "lastMessageAt"])
     .index("by_org_last_inbound_at", ["organizationId", "lastInboundAt"])
     .index("by_organizationId_and_status", ["organizationId", "status"])
+    .index("by_organizationId_and_firstReplySentAt", ["organizationId", "firstReplySentAt"])
+    .index("by_organizationId_and_overviewCompletedAt", ["organizationId", "overviewCompletedAt"])
     .index("by_contact", ["contactId"]),
 
   conversationNotes: defineTable({
@@ -410,6 +460,10 @@ export default defineSchema({
     transportMessageId: v.optional(v.id("whatsappMessages")),
     whatsappMediaId: v.optional(v.id("whatsappMedia")),
     templateId: v.optional(v.id("whatsappTemplates")),
+    overviewAiReply: v.optional(v.object({
+      latencyMs: v.number(), sourceIds: v.array(v.id("knowledgeSources")),
+      sourceMessageId: v.optional(v.id("messages")),
+    })),
     deliveryState: v.union(
       v.literal("received"),
       v.literal("queued"),
@@ -422,7 +476,10 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_conversation_created_at", ["conversationId", "createdAt"])
-    .index("by_org_created_at", ["organizationId", "createdAt"]),
+    .index("by_org_created_at", ["organizationId", "createdAt"])
+    .index("by_organizationId_and_source_and_createdAt", ["organizationId", "source", "createdAt"])
+    .index("by_conversationId_and_role_and_createdAt", ["conversationId", "role", "createdAt"])
+    .index("by_conversationId_and_role_and_deliveryState", ["conversationId", "role", "deliveryState"]),
 
   whatsappMessages: defineTable({
     organizationId: v.id("organizations"),
@@ -454,6 +511,7 @@ export default defineSchema({
     ),
     providerStatus: v.optional(v.string()),
     providerStatusAt: v.optional(v.number()),
+    firstDeliveredAt: v.optional(v.number()),
     failureCode: v.optional(v.string()),
     failureMessage: v.optional(v.string()),
     rawSummary: v.optional(v.string()),

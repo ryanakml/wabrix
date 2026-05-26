@@ -976,6 +976,7 @@ export const applyTemplateWebhookEventMutation = internalMutation({
 
     await ctx.db.patch(webhookEvent._id, {
       processingStatus: "template_processed",
+      normalizedAt: webhookEvent.normalizedAt ?? now,
       updatedAt: now,
     });
 
@@ -1102,6 +1103,7 @@ export const applyLifecycleWebhookEventMutation = internalMutation({
 
     await ctx.db.patch(webhookEvent._id, {
       processingStatus: "lifecycle_processed",
+      normalizedAt: webhookEvent.normalizedAt ?? now,
       updatedAt: now,
     });
 

@@ -1,3 +1,4 @@
+import { firstCustomerMessage, hasSentReply } from "./lib/overviewConversations.js";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel.js";
 import {
@@ -1202,6 +1203,7 @@ export const setConversationHandoff = mutation({
   args: {
     conversationId: v.id("conversations"),
     handoffRequested: v.boolean(),
+    reason: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const access = await assertHasRole(ctx, "org:member");
@@ -1210,6 +1212,7 @@ export const setConversationHandoff = mutation({
       conversationId: args.conversationId,
     });
     const now = Date.now();
+    const reason = args.handoffRequested ? args.reason?.trim().slice(0, 160) : undefined;
     const botState = deriveConversationBotState({
       botPaused: conversation.botPaused,
       handoffRequested: args.handoffRequested,
@@ -1230,6 +1233,8 @@ export const setConversationHandoff = mutation({
       details: {
         conversationId: conversation._id,
         handoffRequested: args.handoffRequested,
+        reason: reason || undefined,
+        changed: conversation.handoffRequested !== args.handoffRequested,
       },
       createdAt: now,
     });
@@ -1333,6 +1338,8 @@ export const setConversationStatus = mutation({
   args: {
     conversationId: v.id("conversations"),
     status: v.union(v.literal("open"), v.literal("closed")),
+    resolution: v.optional(v.union(v.literal("ai_only"), v.literal("human"), v.literal("unresolved"), v.literal("excluded"))),
+    resolutionEvidence: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const access = await assertHasRole(ctx, "org:member");
@@ -1342,8 +1349,29 @@ export const setConversationStatus = mutation({
     });
     const now = Date.now();
 
+    if (args.resolution && args.status !== "closed") throw new Error("Record outcomes on closed conversations.");
+    const evidence = args.resolutionEvidence?.trim();
+    if (args.resolution === "ai_only") {
+      const observedHandoff = await ctx.db.query("auditLogs")
+        .withIndex("by_orgId_and_action_and_createdAt", (q) =>
+          q.eq("orgId", access.organizationId).eq("action", "conversation_handoff_updated")
+            .gte("createdAt", conversation.createdAt))
+        .take(601);
+      const wasEscalated = conversation.handoffRequested || observedHandoff.length > 600 ||
+        observedHandoff.some((event) => event.details?.conversationId === conversation._id && event.details?.handoffRequested === true);
+      if (!evidence || evidence.length > 500 || wasEscalated ||
+          !(await firstCustomerMessage(ctx, conversation._id)) ||
+          !(await hasSentReply(ctx, conversation._id, "assistant")) ||
+          await hasSentReply(ctx, conversation._id, "agent")) {
+        throw new Error("AI-only resolution requires completion evidence, a sent AI reply, and no human intervention.");
+      }
+    }
+    const outcome = args.status === "closed" ? (args.resolution ?? conversation.overviewResolution) : undefined;
     await ctx.db.patch(conversation._id, {
       status: args.status,
+      overviewCompletedAt: args.status === "closed" ? (conversation.overviewCompletedAt ?? now) : undefined,
+      overviewResolution: outcome,
+      overviewResolutionEvidence: outcome ? (evidence?.slice(0, 500) ?? conversation.overviewResolutionEvidence) : undefined,
       updatedAt: now,
     });
 

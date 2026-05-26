@@ -1,6 +1,6 @@
 import { Component, useState, type ReactNode } from 'react';
 import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useUser } from '@clerk/clerk-react';
-import { ConvexProvider, ConvexReactClient, useConvexAuth, useQuery } from 'convex/react';
+import { ConvexProvider, ConvexReactClient, useAction, useConvexAuth, useQuery } from 'convex/react';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
 import { api } from '@wabrix/backend/convex/_generated/api';
 import type { Period } from '../overview/metrics';
@@ -38,7 +38,13 @@ function SeededHomePage(props: HomePageProps) {
 function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string }) {
   const { isAuthenticated } = useConvexAuth();
   const snapshot = useQuery(api.overviewMetrics.get, isAuthenticated ? { days: props.days } : 'skip');
-  return <HomePage {...props} snapshot={snapshot?.clerkOrgId === orgId ? snapshot : undefined} />;
+  const recent = useQuery(api.overviewMetrics.getRecentAnalysis, isAuthenticated ? {} : 'skip');
+  const analyze = useAction(api.overviewAnalysis.analyze);
+  return <HomePage {...props}
+    snapshot={snapshot?.clerkOrgId === orgId ? snapshot : undefined}
+    recentChats={recent?.clerkOrgId === orgId ? recent.chats : undefined}
+    analyze={isAuthenticated ? (question, keys) => analyze({ question, keys, days: props.days }) : undefined}
+  />;
 }
 
 function LiveHomePage(props: HomePageProps) {

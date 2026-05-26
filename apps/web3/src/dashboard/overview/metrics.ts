@@ -31,6 +31,7 @@ export type Metric = {
   numerator?: number;
   denominator?: number;
   secondary?: number;
+  primaryLabel?: string;
   rows?: MetricRow[];
   series?: Point[];
 };

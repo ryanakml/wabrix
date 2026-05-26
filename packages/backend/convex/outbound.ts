@@ -1,3 +1,4 @@
+import { firstCustomerMessage, hasSentReply } from "./lib/overviewConversations.js";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
@@ -452,16 +453,29 @@ export async function finalizeOutboundSendSuccess(
   }
 
   const transcriptMessage = await ctx.db.get(queueJob.messageId);
+  const conversation = await ctx.db.get(queueJob.conversationId);
+  const actor = transcriptMessage?.role;
+  let firstReply = {};
+  if (conversation && conversation.firstReplySentAt === undefined && (actor === "assistant" || actor === "agent")) {
+    const firstInbound = await firstCustomerMessage(ctx, conversation._id);
+    if (firstInbound && firstInbound.createdAt <= now &&
+      !(await hasSentReply(ctx, conversation._id, "assistant")) &&
+      !(await hasSentReply(ctx, conversation._id, "agent"))) {
+      firstReply = {
+        firstReplySentAt: now,
+        firstReplyTiming: { actor, elapsedMs: now - firstInbound.createdAt },
+      };
+    }
+  }
   if (transcriptMessage) {
     await ctx.db.patch(transcriptMessage._id, {
       deliveryState: "sent",
       updatedAt: now,
     });
   }
-
-  const conversation = await ctx.db.get(queueJob.conversationId);
   if (conversation) {
     await ctx.db.patch(conversation._id, {
+      ...firstReply,
       botReplyState: "idle",
       botReplyError: undefined,
       updatedAt: now,
@@ -647,14 +661,19 @@ export async function processWhatsappStatusWebhookEvent(
       )
       .first();
 
-    if (!whatsappMessage) {
+    if (!whatsappMessage || whatsappMessage.direction === "inbound" ||
+        (webhookEvent.organizationId && whatsappMessage.organizationId && whatsappMessage.organizationId !== webhookEvent.organizationId)) {
       continue;
     }
-
+    const deliveryObserved = status.status === "delivered" || status.status === "read";
+    const firstDeliveredAt = deliveryObserved
+      ? Math.min(status.timestamp, whatsappMessage.firstDeliveredAt ?? status.timestamp)
+      : whatsappMessage.firstDeliveredAt;
     await ctx.db.patch(whatsappMessage._id, {
       transportStatus: status.status,
       providerStatus: status.status,
       providerStatusAt: status.timestamp,
+      firstDeliveredAt,
       failureCode: status.errorCode,
       failureMessage: status.errorMessage,
       updatedAt: Date.now(),
@@ -737,6 +756,7 @@ export async function processWhatsappStatusWebhookEvent(
 
   await ctx.db.patch(webhookEvent._id, {
     processingStatus: "status_processed",
+    normalizedAt: webhookEvent.normalizedAt ?? Date.now(),
     updatedAt: Date.now(),
   });
 

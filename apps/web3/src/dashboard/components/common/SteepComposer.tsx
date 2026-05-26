@@ -16,6 +16,7 @@ export interface SteepComposerProps {
   isSubmitting?: boolean;
   className?: string;
   autoFocus?: boolean;
+  showContextControls?: boolean;
 }
 
 const TIME_PERIOD_OPTIONS: SteepDropdownItem<string>[] = [
@@ -40,6 +41,7 @@ export const SteepComposer: React.FC<SteepComposerProps> = ({
   isSubmitting = false,
   className = '',
   autoFocus = false,
+  showContextControls = true,
 }) => {
   const [internalTime, setInternalTime] = useState(currentTimePeriod);
   const selectedTime = timePeriod ?? internalTime;
@@ -105,7 +107,7 @@ export const SteepComposer: React.FC<SteepComposerProps> = ({
             </button>
           )}
 
-          {onMentionMetric ? (
+          {showContextControls && (onMentionMetric ? (
             <button
               type="button"
               onClick={onMentionMetric}
@@ -124,10 +126,10 @@ export const SteepComposer: React.FC<SteepComposerProps> = ({
             >
               <AtSign className="w-4 h-4" />
             </button>
-          )}
+          ))}
 
           {/* Time Filter Dropdown Trigger */}
-          <SteepDropdown
+          {showContextControls && <SteepDropdown
             value={selectedTime}
             onChange={handleTimeSelect}
             options={TIME_PERIOD_OPTIONS}
@@ -145,7 +147,7 @@ export const SteepComposer: React.FC<SteepComposerProps> = ({
                 <Clock className="w-4 h-4" />
               </button>
             )}
-          />
+          />}
         </div>
 
         {/* Circular Send Arrow */}
