@@ -34,7 +34,7 @@ function MetricTitle({ id }: { id: MetricKey }) {
           <Info size={13} aria-hidden="true" />
         </button>
         <span id={descriptionId} role="tooltip"
-          className="pointer-events-none invisible absolute left-0 top-full z-20 w-40 rounded-md border border-[var(--edge-control)] bg-[var(--app-sheet)] p-2 text-[11px] text-[var(--fg-primary)] shadow-lg group-hover/definition:visible group-focus-within/definition:visible sm:w-48">
+          className="pointer-events-none invisible absolute right-0 top-full z-20 w-40 rounded-md border border-[var(--edge-control)] bg-[var(--app-sheet)] p-2 text-[11px] text-[var(--fg-primary)] shadow-lg group-hover/definition:visible group-focus-within/definition:visible sm:w-48">
           {definition}
         </span>
       </span>
@@ -70,7 +70,7 @@ function Summary({ id, metric, size = 'text-[28px]', align }: {
   return (
     <div className={align}>
       <div className={`${valueClass} ${size}`}>
-        {id === 'firstResponse' ? <span className={secondaryClass}>AI </span> : null}
+        {id === 'firstResponse' ? <span className={secondaryClass}>{metric.primaryLabel ?? 'AI'} </span> : null}
         {metricValue(id, metric.value)}
       </div>
       {detail && <p className={`${secondaryClass} mt-1.5`}>{detail}</p>}
@@ -200,7 +200,7 @@ function BigCard({ id, metric, hue, open, className }: {
 function SectionTitle({ title, hue, initial }: { title: string; hue: Hue; initial: string }) {
   return (
     <h3 className="flex items-center gap-2.5 font-semibold text-[15.5px]">
-      <span aria-hidden="true" style={{ background: `var(--bento-${hue}-badge-bg)`, color: `var(--bento-${hue}-badge-fg)` }}
+      <span aria-hidden="true" style={{ background: `var(--bento-${hue}-badge-bg, var(--bento-${hue}-bg))`, color: `var(--bento-${hue}-badge-fg, var(--bento-${hue}-bar))` }}
         className="size-5 grid place-items-center rounded-[5px] text-[11px] font-bold">{initial}</span>
       {title}
     </h3>
@@ -211,8 +211,8 @@ function Breakdown({ rows }: { rows: NonNullable<Metric['rows']> }) {
   if (!rows.length) return <p className={secondaryClass}>No matching records</p>;
   return (
     <dl className="divide-y divide-[var(--edge-control-subtle)]">
-      {rows.map((row) => (
-        <div key={row.label} className="flex items-baseline justify-between gap-3 py-2 text-[12px]">
+      {rows.map((row, index) => (
+        <div key={`${row.label}-${index}`} className="flex items-baseline justify-between gap-3 py-2 text-[12px]">
           <dt className="min-w-0 text-[var(--fg-secondary)] break-words">{row.label}</dt>
           <dd className="font-medium tabular-nums shrink-0">{breakdownValue(row)}</dd>
         </div>

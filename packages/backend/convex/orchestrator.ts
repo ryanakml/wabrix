@@ -450,12 +450,14 @@ export async function finalizeBotReplyDraft(
     claimedLastInboundAt,
     latestUserMessageId,
     content,
+    overviewAiReply,
   }: {
     conversationId: Id<"conversations">;
     generationToken: string;
     claimedLastInboundAt: number;
     latestUserMessageId: Id<"messages">;
     content: string;
+    overviewAiReply?: Doc<"messages">["overviewAiReply"];
   },
 ) {
   const conversation = await ctx.db.get(conversationId);
@@ -566,6 +568,7 @@ export async function finalizeBotReplyDraft(
     role: "assistant",
     source: "bot_orchestrator",
     content,
+    overviewAiReply,
     contentType: "text",
     deliveryState: "queued",
     createdAt: now,
@@ -789,6 +792,10 @@ export const finalizeBotReplyDraftMutation = internalMutation({
     claimedLastInboundAt: v.number(),
     latestUserMessageId: v.id("messages"),
     content: v.string(),
+    overviewAiReply: v.optional(v.object({
+      latencyMs: v.number(), sourceIds: v.array(v.id("knowledgeSources")),
+      sourceMessageId: v.optional(v.id("messages")),
+    })),
   },
   handler: async (ctx, args) => finalizeBotReplyDraft(ctx, args),
 });

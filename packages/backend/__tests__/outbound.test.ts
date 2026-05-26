@@ -739,6 +739,7 @@ describe("phase 9 status reconciliation", () => {
       expect.objectContaining({
         transportStatus: "failed",
         failureCode: "131026",
+        firstDeliveredAt: 1_710_000_010_000,
       }),
     );
   });

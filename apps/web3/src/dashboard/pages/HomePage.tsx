@@ -240,7 +240,7 @@ export function HomePage({
                   <h3 className="sr-only">AI Assistant</h3>
                   <SteepComposer value={askQuery} onChange={setAskQuery} onSubmit={handleAskSubmit}
                     placeholder="Ask about your support, AI, or WhatsApp metrics…"
-                    onAttachDoc={onNavigateToKnowledge} isSubmitting={submitting} className="min-h-[96px]" />
+                    onAttachDoc={onNavigateToKnowledge} showContextControls={false} isSubmitting={submitting} className="min-h-[96px]" />
                   {analysisError && <p role="status" className="mt-2 text-[12px] text-[var(--fg-secondary)]">{analysisError}</p>}
                 </div>
                 <div className="lg:col-span-4 pt-1">
