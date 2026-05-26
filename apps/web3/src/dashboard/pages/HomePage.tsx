@@ -1,10 +1,10 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { motion } from 'motion/react';
-import { Calendar, ChevronDown, HelpCircle, MessageSquare, RotateCcw, Sparkles, Users, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Calendar, ChevronDown, HelpCircle, MessageSquare, Pencil, RotateCcw, Sparkles, Users, X } from 'lucide-react';
 import { SteepComposer } from '../components/common/SteepComposer';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
-import { MetricDetail, OverviewBento } from '../overview/OverviewBento';
+import { MetricDetail, NeedsAttention, OverviewBento, type MetricSelection } from '../overview/OverviewBento';
 import { demoSnapshot } from '../overview/demo';
 import {
   DEFINITIONS, PERIODS, emptySnapshot, metricValue, metricSubtitle, periodLabel,
@@ -33,21 +33,39 @@ export interface HomePageProps {
   onNavigateToKnowledge?: () => void;
 }
 
-function demoAnalysis(question: string, keys: MetricKey[], snapshot: Snapshot): AnalysisSession {
+const EASE_STEEP = [0.22, 1, 0.36, 1] as const;
+const PERIOD_OPTIONS = PERIODS.map((days) => ({ id: String(days), label: `Last ${days} days` }));
+const DEMO_CHATS = [
+  { id: 'demo-inbound', title: 'Inbound Velocity Analysis', keys: ['inbound'] as MetricKey[], minutesAgo: 15 },
+  { id: 'demo-support', title: 'AI Resolutions and Handoffs', keys: ['resolution', 'handoffs'] as MetricKey[], minutesAgo: 60 },
+  { id: 'demo-webhook', title: 'WhatsApp Webhook Health', keys: ['webhookEvents', 'webhookLatency'] as MetricKey[], minutesAgo: 180 },
+];
+
+const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
+function activityAge(createdAt: number, now: number) {
+  const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000));
+  if (minutes === 0) return 'Just now';
+  if (minutes < 60) return relativeTime.format(-minutes, 'minute');
+  if (minutes < 1440) return relativeTime.format(-Math.floor(minutes / 60), 'hour');
+  return relativeTime.format(-Math.floor(minutes / 1440), 'day');
+}
+
+function demoAnswer(question: string, keys: MetricKey[], snapshot: Snapshot): string {
   const matched = (Object.keys(DEFINITIONS) as MetricKey[]).filter((key) =>
     question.toLowerCase().includes(DEFINITIONS[key][0].toLowerCase()),
   );
   const selected = keys.length ? keys : matched.length ? matched : ['inbound', 'resolution', 'handoffs'] as const;
-  const answer = selected.map((key) => {
+  return selected.map((key) => {
     const entry = snapshot.metrics[key];
     const label = DEFINITIONS[key][0];
     if (!entry) return `${label} · Not enough data`;
     if (key === 'attention' || key === 'gaps') {
-      return [label, ...(entry.rows ?? []).map(({ label, value }) => `${label} · ${value}`)].join('\n');
+      const matchingRows = entry.rows?.filter((row) => question.toLowerCase().includes(row.label.toLowerCase()));
+      const rows = matchingRows?.length ? matchingRows : entry.rows ?? [];
+      return [label, ...rows.map(({ label, value }) => `${label} · ${value}`)].join('\n');
     }
     return [label, metricValue(key, entry.value, true), metricSubtitle(key, entry)].filter(Boolean).join(' · ');
   }).join('\n\n');
-  return { id: crypto.randomUUID(), question, answer, createdAt: Date.now(), from: snapshot.from, to: snapshot.to };
 }
 
 export function HomePage({
@@ -55,10 +73,18 @@ export function HomePage({
   onConnectDataSource, onTryDemoData, onInviteTeammate, isSidebarOpen = true, onToggleSidebar, onOpenMobileNav,
   workspaceInitial, workspaceName, onOpenWorkspace, onOpenSearch, onNavigateToKnowledge,
 }: HomePageProps) {
+  const reduceMotion = useReducedMotion();
   const [hasData, setHasData] = useState(true);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [showDemo, setShowDemo] = useState(false);
   const [askQuery, setAskQuery] = useState('');
-  const [selection, setSelection] = useState<{ keys: MetricKey[]; title: string } | null>(null);
+  const [selection, setSelection] = useState<MetricSelection | null>(null);
+  const [showMetricPicker, setShowMetricPicker] = useState(false);
+  const [metricMentions, setMetricMentions] = useState<MetricKey[]>([]);
   const [demoChats, setDemoChats] = useState<AnalysisSession[]>([]);
   const [activeChat, setActiveChat] = useState<AnalysisSession | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -66,9 +92,13 @@ export function HomePage({
   const inputRegion = useRef<HTMLDivElement>(null);
 
   const isDemo = showDemo || dataMode === 'demo';
-  const view = isDemo ? demoSnapshot(days) : snapshot ?? emptySnapshot(days);
-  const history = isDemo ? demoChats : recentChats ?? [];
-  const open = (keys: MetricKey[], title: string = DEFINITIONS[keys[0]][0]) => setSelection({ keys, title });
+  const demo = useMemo(() => demoSnapshot(days), [days]);
+  const view = isDemo ? demo : snapshot ?? emptySnapshot(days, clock);
+  const illustrativeChats = useMemo(() => isDemo ? DEMO_CHATS.map(({ id, title, keys, minutesAgo }) => ({
+    id, question: title, answer: demoAnswer(title, keys, demo), createdAt: demo.to - minutesAgo * 60_000, from: demo.from, to: demo.to,
+  })) : [], [isDemo, demo]);
+  const history = isDemo ? [...demoChats, ...illustrativeChats].slice(0, 5) : recentChats ?? [];
+  const open = (keys: MetricKey[], title: string = DEFINITIONS[keys[0]][0], rowLabel?: string) => setSelection({ keys, title, rowLabel });
   const handleActivateDemo = () => {
     setShowDemo(true);
     setHasData(true);
@@ -88,9 +118,13 @@ export function HomePage({
     }
     setSubmitting(true);
     try {
-      const chat = isDemo ? demoAnalysis(question.trim(), keys, view) : await analyze!(question.trim(), keys);
+      const chat = isDemo ? {
+        id: crypto.randomUUID(), question: question.trim(), answer: demoAnswer(question.trim(), keys, view),
+        createdAt: Date.now(), from: view.from, to: view.to,
+      } : await analyze!(question.trim(), keys);
       if (isDemo) setDemoChats((chats) => [chat, ...chats].slice(0, 5));
       setAskQuery('');
+      setMetricMentions([]);
       setActiveChat(chat);
     } catch {
       setAnalysisError('Analysis could not be completed. Try again.');
@@ -101,7 +135,7 @@ export function HomePage({
 
   function handleAskSubmit(event?: FormEvent) {
     event?.preventDefault();
-    void runAnalysis(askQuery);
+    void runAnalysis(askQuery, metricMentions);
   }
 
   return (
@@ -112,17 +146,23 @@ export function HomePage({
         actions={<>
           {overviewControls}
           {hasData ? <>
-            <label className="relative flex items-center rounded-lg border border-[var(--edge-control)] hover:bg-[var(--app-header-hover)]">
+            <button type="button" aria-label="Configure data sources" title="Configure data sources" onClick={onConnectDataSource}
+              className="hidden min-[370px]:flex items-center min-h-[36px] md:min-h-0 gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer">
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Setup</span>
+            </button>
+            <label className="relative flex items-center rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)]">
               <select aria-label="Overview date range" value={days} onChange={(event) => onPeriodChange(Number(event.target.value) as Period)}
-                className="min-h-[38px] appearance-none bg-transparent pl-2.5 pr-7 py-1 text-[12px] font-medium cursor-pointer">
-                {PERIODS.map((period) => <option key={period} value={period}>Last {period} days</option>)}
+                className="min-h-[36px] md:min-h-0 appearance-none bg-transparent pl-2 pr-6 py-1 text-[12px] cursor-pointer">
+                {PERIOD_OPTIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
-              <ChevronDown size={14} className="pointer-events-none absolute right-2" aria-hidden="true" />
+              <ChevronDown className="w-3.5 h-3.5 pointer-events-none absolute right-1.5" aria-hidden="true" />
             </label>
-            <button type="button" data-testid="home-toggle-empty" aria-label="Open Overview setup"
-              title="Overview setup" onClick={handleResetToEmpty}
-              className="min-h-[38px] rounded-md px-2 text-[var(--fg-secondary)] hover:bg-[var(--app-header-hover)] cursor-pointer">
-              <RotateCcw size={15} aria-hidden="true" />
+            <button type="button" data-testid="home-toggle-empty" aria-label="Switch back to onboarding empty state"
+              title="Empty state" onClick={handleResetToEmpty}
+              className="min-h-[36px] md:min-h-0 flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer">
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Empty state</span>
             </button>
           </> : <button type="button" onClick={handleActivateDemo} className="flex min-h-[38px] gap-1.5 items-center px-2 text-[12px] rounded-md hover:bg-[var(--app-header-hover)] cursor-pointer">
             <Sparkles size={15} aria-hidden="true" /> Try demo data
@@ -225,46 +265,76 @@ export function HomePage({
           </div>
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex-1 overflow-y-auto scrollbar-thin">
+        <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, ease: EASE_STEEP }} className="flex-1 overflow-y-auto scrollbar-thin">
           <div className="max-w-[1060px] mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 pb-24 lg:pb-20 space-y-5 lg:space-y-7">
             <div>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-                <h2 className="text-[18px] sm:text-[20px] font-semibold tracking-tight">
-                  {greetingName ? `Good afternoon, ${greetingName}` : 'Good afternoon'} <span aria-hidden="true">⛅</span>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 mb-4">
+                <h2 className="text-[18px] sm:text-[20px] font-semibold text-[var(--fg-primary)] tracking-tight flex items-center gap-2">
+                  <span>Good afternoon{greetingName || isDemo ? ` ${greetingName ?? 'bryan'}!` : ''}</span>
+                  <span className="text-[18px]" aria-hidden="true">⛅</span>
                 </h2>
-                {isDemo && <span className="text-[12px] text-[var(--fg-secondary)]">Demo data</span>}
-                {dataMode === 'seeded' && !isDemo && <span className="text-[12px] text-[var(--fg-secondary)]">Local data preview</span>}
+                {isDemo && <span className="text-[11.5px] text-[var(--fg-muted-alt)]">Demo data</span>}
+                {dataMode === 'seeded' && !isDemo && <span className="text-[11.5px] text-[var(--fg-muted-alt)]">Local data preview</span>}
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-                <div className="lg:col-span-8" ref={inputRegion}>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-6 items-start">
+                <div className="relative lg:col-span-8" ref={inputRegion}>
                   <h3 className="sr-only">AI Assistant</h3>
                   <SteepComposer value={askQuery} onChange={setAskQuery} onSubmit={handleAskSubmit}
-                    placeholder="Ask about your support, AI, or WhatsApp metrics…"
-                    onAttachDoc={onNavigateToKnowledge} showContextControls={false} isSubmitting={submitting} className="min-h-[96px]" />
+                    placeholder="Ask anything about your WhatsApp conversations, SLA, or knowledge sources…"
+                    onAttachDoc={onNavigateToKnowledge} onMentionMetric={() => setShowMetricPicker(true)}
+                    timePeriod={String(days)} timeOptions={PERIOD_OPTIONS} onTimeChange={(period) => onPeriodChange(Number(period) as Period)}
+                    isSubmitting={submitting} className="min-h-[96px]" />
                   {analysisError && <p role="status" className="mt-2 text-[12px] text-[var(--fg-secondary)]">{analysisError}</p>}
                 </div>
-                <div className="lg:col-span-4 pt-1">
-                  <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent Chats</h3>
-                  {history.length === 0 && <p className="text-[12px] text-[var(--fg-secondary)]">No analysis chats yet</p>}
-                  {history.map((chat) => (
-                    <button key={chat.id} type="button" onClick={() => setActiveChat(chat)}
-                      className="w-full min-h-[44px] flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] hover:bg-[var(--app-recent-hover)] text-left cursor-pointer">
-                      <MessageSquare size={14} aria-hidden="true" className="shrink-0 text-[var(--fg-secondary)]" />
-                      <span className="truncate">{chat.question}</span>
-                    </button>
-                  ))}
+                <div className="relative lg:col-span-4 pt-1">
+                  <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent chats</h3>
+                  {history.length === 0 && <p className="text-[12px] text-[var(--fg-muted-alt)]">No analysis chats yet</p>}
+                  <div className="space-y-1">
+                    {history.map((chat) => (
+                      <button key={chat.id} type="button" onClick={() => setActiveChat(chat)}
+                        className="w-full min-h-[36px] md:min-h-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] md:text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-recent-hover)] transition-all text-left cursor-pointer group">
+                        <span className="flex items-center gap-2 truncate min-w-0">
+                          <MessageSquare className="w-3.5 h-3.5 text-[var(--fg-faint-alt)] group-hover:text-[var(--fg-primary)] shrink-0" aria-hidden="true" />
+                          <span className="truncate text-[var(--fg-primary-90)] group-hover:text-[var(--fg-primary)]">{chat.question}</span>
+                        </span>
+                        <time dateTime={new Date(chat.createdAt).toISOString()} className="text-[10.5px] text-[var(--fg-muted-alt)] shrink-0 tabular-nums">{activityAge(chat.createdAt, chat.id.startsWith('demo-') ? demo.to : clock)}</time>
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              </div>
+              <div className="mt-3 sm:mt-4">
+                <NeedsAttention metric={view.metrics.attention} open={open} />
               </div>
             </div>
             <OverviewBento snapshot={view} open={open} />
           </div>
         </motion.div>
       )}
-      <MetricDetail selection={selection} snapshot={view} close={() => setSelection(null)} analyze={(keys) => {
+      <MetricDetail selection={selection} snapshot={view} close={() => setSelection(null)} analyze={(keys, rowLabel) => {
         setSelection(null);
         inputRegion.current?.scrollIntoView({ block: 'center' });
-        void runAnalysis(`Analyze ${keys.map((key) => DEFINITIONS[key][0]).join(', ')}`, keys);
+        void runAnalysis(`Analyze ${rowLabel ?? keys.map((key) => DEFINITIONS[key][0]).join(', ')}`, keys);
       }} />
+      <ResponsiveSheet variant="drawer" isOpen={showMetricPicker} onClose={() => setShowMetricPicker(false)} ariaLabel="Choose an Overview metric">
+        <div className="flex justify-between gap-3 px-5 py-4 border-b border-[var(--edge-control-subtle)]">
+          <h2 className="font-semibold">Mention a metric</h2>
+          <button type="button" aria-label="Close metric picker" className="rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)]" onClick={() => setShowMetricPicker(false)}><X size={18} /></button>
+        </div>
+        <div className="overflow-y-auto px-3 py-2">
+          {(Object.keys(DEFINITIONS) as MetricKey[]).map((key) => (
+            <button key={key} type="button" className="block w-full rounded-lg px-3 py-2.5 text-left text-[13px] hover:bg-[var(--app-recent-hover)] focus-visible:outline-2"
+              onClick={() => {
+                setAskQuery((question) => question.trim() ? `${question.trim()} ${DEFINITIONS[key][0]}` : `Analyze ${DEFINITIONS[key][0]}`);
+                setMetricMentions((prev) => [...new Set([...prev, key])]);
+                setShowMetricPicker(false);
+              }}>
+              {DEFINITIONS[key][0]}
+            </button>
+          ))}
+        </div>
+      </ResponsiveSheet>
       <ResponsiveSheet variant="drawer" isOpen={activeChat !== null} onClose={() => setActiveChat(null)} ariaLabel="AI analysis">
         {activeChat && <div className="p-5 space-y-4 overflow-y-auto">
           <div className="flex justify-between gap-3">
