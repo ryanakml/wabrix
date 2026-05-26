@@ -12,6 +12,7 @@ export interface SteepComposerProps {
   onMentionMetric?: () => void;
   onTimeChange?: (timePeriod: string) => void;
   timePeriod?: string;
+  timeOptions?: SteepDropdownItem<string>[];
   currentTimePeriod?: string;
   isSubmitting?: boolean;
   className?: string;
@@ -37,6 +38,7 @@ export const SteepComposer: React.FC<SteepComposerProps> = ({
   onMentionMetric,
   onTimeChange,
   timePeriod,
+  timeOptions = TIME_PERIOD_OPTIONS,
   currentTimePeriod = 'this_month',
   isSubmitting = false,
   className = '',
@@ -132,7 +134,7 @@ export const SteepComposer: React.FC<SteepComposerProps> = ({
           {showContextControls && <SteepDropdown
             value={selectedTime}
             onChange={handleTimeSelect}
-            options={TIME_PERIOD_OPTIONS}
+            options={timeOptions}
             headerTitle="Time"
             widthClass="w-[190px]"
             customTrigger={(_, isOpen) => (
