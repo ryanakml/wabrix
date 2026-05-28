@@ -49,16 +49,16 @@ export function Columns({ series, color }: { series: Point[]; color: ChartColor 
         const percent = value === null ? 0 : value / maximum * 100;
         return (
           <div key={at} data-bar-height={percent} className="relative flex-1 flex flex-col items-center justify-end h-full gap-2 min-w-0">
-            <div className={`w-full flex items-end justify-center ${plot}`}>
+            <motion.div className={`w-full flex items-end justify-center ${plot}`}
+              initial={reduced ? false : 'collapsed'} whileInView="expanded"
+              viewport={{ once: true, amount: 0.2 }}>
               {value !== null && <motion.div
-                initial={reduced ? false : { scaleY: 0 }}
-                whileInView={{ scaleY: 1 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: reduced ? 0 : 0.55, delay: reduced ? 0 : index * 0.035, ease: EASE_STEEP }}
-                style={{ height: `${percent}%`, background: `var(--bento-${color}-bar)` }}
-                className={`w-[9px] ${bar} origin-bottom rounded-t-[3px]`}
+                variants={{ collapsed: { height: '0%' }, expanded: { height: `${percent}%` } }}
+                transition={{ duration: reduced ? 0 : 0.55, delay: reduced ? 0 : index * 0.04, ease: EASE_STEEP }}
+                style={{ height: reduced ? `${percent}%` : undefined, background: `var(--bento-${color}-bar)` }}
+                className={`w-[9px] ${bar} rounded-t-[3px]`}
               />}
-            </div>
+            </motion.div>
             <div className="h-[14px] flex items-center justify-center">
               <Tick at={at} color={color} current={index === series.length - 1} />
             </div>
@@ -121,7 +121,9 @@ export function Spline({ series, color, small = false }: { series: Point[]; colo
   const line = `var(--bento-${color}-line)`;
   return (
     <div aria-hidden="true">
-      <svg viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="none"
+      <motion.svg viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="none"
+        initial={reduce ? false : 'hidden'} whileInView="drawn"
+        viewport={{ once: true, amount: 0.25 }}
         className={`w-full overflow-visible ${small ? 'h-[27px]' : frame.css}`}>
         <defs>
           <linearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -136,22 +138,22 @@ export function Spline({ series, color, small = false }: { series: Point[]; colo
           return <g key={start[0]}>
             {points.length > 1 && <>
               <motion.path d={`${path} L ${end[0]} ${frame.bottom} L ${start[0]} ${frame.bottom} Z`} fill={`url(#${id})`}
-                initial={reduce ? false : { opacity: 0 }} whileInView={{ opacity: 1 }}
-                viewport={{ once: true, amount: 0.25 }} transition={{ duration: reduce ? 0 : 0.6 }} />
+                variants={{ hidden: { opacity: 0 }, drawn: { opacity: 1 } }}
+                transition={{ duration: reduce ? 0 : 0.6, delay: reduce ? 0 : 0.25 }} />
               <motion.path d={path} data-overview-curve fill="none" stroke={line} strokeWidth={small ? 1.25 : 1.75}
-                vectorEffect="non-scaling-stroke" initial={reduce ? false : { opacity: 0 }}
-                whileInView={{ opacity: 1 }} viewport={{ once: true, amount: 0.25 }}
-                transition={{ duration: reduce ? 0 : 0.55, ease: EASE_STEEP }} />
+                variants={{ hidden: { pathLength: 0, opacity: 0 }, drawn: { pathLength: 1, opacity: 1 } }}
+                transition={{ duration: reduce ? 0 : 0.85, ease: EASE_STEEP }} />
             </>}
-            {!small && [start, ...(points.length > 1 ? [end] : [])].map(([x, y]) => (
-              <motion.circle key={x} cx={x} cy={y} r={frame.radius} fill={`var(--bento-${color}-bar)`}
-                initial={reduce ? false : { opacity: 0 }} whileInView={{ opacity: 1 }}
-                viewport={{ once: true, amount: 0.25 }} transition={{ duration: reduce ? 0 : 0.28, delay: reduce ? 0 : 0.3 }} />
+            {!small && [start, ...(points.length > 1 ? [end] : [])].map(([x, y], index) => (
+              <motion.circle key={x} cx={x} cy={y} r={frame.radius}
+                fill={color === 'purple' ? 'var(--bento-purple-dot)' : `var(--bento-${color}-bar)`}
+                variants={{ hidden: { scale: 0, opacity: 0 }, drawn: { scale: 1, opacity: 1 } }}
+                transition={{ duration: reduce ? 0 : 0.3, delay: reduce ? 0 : index === 0 ? 0.1 : 0.7 }} />
             ))}
             {small && points.length === 1 && <circle cx={start[0]} cy={start[1]} r={2} fill={line} />}
           </g>;
         })}
-      </svg>
+      </motion.svg>
       {!small && (
         <div data-chart-ticks={frame.group} className="flex items-center justify-between gap-0.5 mt-0.5">
           {series.filter((_, i) => color !== 'purple' || series.length < 6 || i % 2 === 0 || i === series.length - 1)
@@ -174,7 +176,7 @@ export function Gauge({ value, color }: { value: number; color: 'blue' | 'green'
         strokeWidth="7" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={reduce ? offset : undefined}
         initial={reduce ? false : { strokeDashoffset: circumference }}
         whileInView={{ strokeDashoffset: offset }}
-        viewport={{ once: true, amount: 0.3 }} transition={{ duration: reduce ? 0 : 0.9, ease: EASE_STEEP }} />}
+        viewport={{ once: true, amount: 0.3 }} transition={{ duration: reduce ? 0 : 0.9, delay: reduce ? 0 : 0.12, ease: EASE_STEEP }} />}
     </svg>
   );
 }
