@@ -8,7 +8,7 @@ import { SearchModal } from './components/SearchModal';
 import { AskAnythingIsland, AskAnythingTrigger } from './components/AskAnythingPanel';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { useMobileKeyboardOpen, useViewport } from './hooks/useViewport';
-import { HomePage } from './pages/HomePage';
+import { ConnectedHomePage } from './pages/ConnectedHomePage';
 import { BotStudioPage } from './pages/BotStudioPage';
 import { InboxPage } from './pages/InboxPage';
 import { KnowledgePage } from './pages/KnowledgePage';
@@ -268,7 +268,7 @@ export const DashboardRoot: React.FC = () => {
               )}
 
               {activeTab === 'home' && (
-                <HomePage
+                <ConnectedHomePage
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}
