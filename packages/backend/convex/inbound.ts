@@ -604,6 +604,7 @@ export async function processStoredWhatsappWebhookEvent(
       await ctx.runMutation(internal.billing.incrementUsageCountersMutation, {
         organizationId: webhookEvent.organizationId,
         inboundMessageCount: 1,
+        now,
       });
     }
 
