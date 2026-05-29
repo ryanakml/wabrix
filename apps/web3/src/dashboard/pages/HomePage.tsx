@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import type { FunctionReturnType } from 'convex/server';
+import type { api } from '@wabrix/backend/convex/_generated/api';
 import { motion } from 'motion/react';
 import {
   Users,
@@ -15,7 +17,13 @@ import {
 import { SteepComposer } from '../components/common/SteepComposer';
 import { PageHeader } from '../components/common/PageHeader';
 
+type InboundOverview = NonNullable<FunctionReturnType<typeof api.dashboard.getOverviewInboundPreview>>;
+
 interface HomePageProps {
+  inbound?: InboundOverview;
+  seededPreview?: boolean;
+  greetingName?: string;
+  overviewControls?: React.ReactNode;
   onConnectDataSource: () => void;
   onTryDemoData: () => void;
   onInviteTeammate: () => void;
@@ -46,6 +54,7 @@ const INBOUND_BARS = [
   { month: 'Nov', val: 83, current: true },
 ];
 
+const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const SAMPLE_COUNTRIES = [
   { code: 'ID', value: '8.4K' },
   { code: 'SG', value: '2.6K' },
@@ -91,6 +100,10 @@ const WEBHOOK_BARS = [
 ];
 
 export const HomePage: React.FC<HomePageProps> = ({
+  inbound,
+  seededPreview = false,
+  greetingName = 'bryan',
+  overviewControls,
   onConnectDataSource,
   onTryDemoData,
   onInviteTeammate,
@@ -110,6 +123,18 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [hasData, setHasData] = useState(true);
   const [askQuery, setAskQuery] = useState('');
   const [selectedTimePeriod, setSelectedTimePeriod] = useState('this_month');
+  const peakInbound = Math.max(1, ...(inbound?.series.map((month) => month.count) ?? []));
+  const inboundBars = inbound ? inbound.series.map((month, index) => ({
+    month: month.month,
+    val: Math.round((month.count / peakInbound) * 100),
+    current: index === inbound.series.length - 1,
+  })) : INBOUND_BARS;
+  const inboundChange = inbound?.changePercent;
+  const inboundTotal = inbound ? compactNumber.format(inbound.total) : '14.8K';
+  const changeText = inboundChange == null ? '↑ 18.4%'
+    : `${inboundChange < 0 ? '↓' : '↑'} ${Math.abs(inboundChange).toFixed(1)}%`;
+  const changeLabel = seededPreview || !inbound ? 'vs last month' : 'vs same closed days last month';
+
   const handleActivateDemo = () => {
     setHasData(true);
     onTryDemoData();
@@ -139,7 +164,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         onOpenWorkspace={onOpenWorkspace}
         onOpenSearch={onOpenSearch}
         actions={
-          <>{hasData ? (
+          <>{overviewControls}{hasData ? (
             <>
               <button
                 type="button"
@@ -288,7 +313,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {/* 1. Greeting + Omni-Prompt Bar & Recent Chats */}
             <div>
               <h2 className="text-[18px] sm:text-[20px] font-semibold text-[var(--fg-primary)] tracking-tight mb-4 flex items-center gap-2">
-                <span>Good afternoon bryan!</span>
+                <span>Good afternoon {greetingName}!</span>
                 <span className="text-[18px]">⛅</span>
               </h2>
 
@@ -378,23 +403,29 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* 8-col Inbound Messages + Region Breakdown */}
                 <div
-                  data-overview-inbound-source="sample"
+                  data-overview-inbound-source={inbound ? (seededPreview ? 'seeded' : 'live') : 'sample'}
                   onClick={onNavigateToInbox}
                   className="lg:col-span-8 rounded-2xl bg-[var(--bento-blue-bg)] hover:bg-[var(--bento-blue-hover)] ring-1 ring-inset ring-[var(--bento-blue-border)] transition-colors p-4 sm:p-5 cursor-pointer grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6"
                 >
                   {/* Left Chart (7 cols) */}
                   <div className="relative md:col-span-7 flex flex-col justify-between min-h-[200px] sm:min-h-[210px]">
-                    <PendingDataDot metric="Inbound messages" />
+                    {!inbound && <PendingDataDot metric="Inbound messages" />}
                     <div className="flex items-start justify-between gap-3">
                       <span className="text-[13px] font-medium text-[var(--fg-primary-90)]">
                         Inbound messages
                       </span>
                       <div className="text-right shrink-0">
                         <div className="text-[24px] sm:text-[26px] leading-none font-normal text-[var(--bento-blue-val)] tracking-tight">
-                          14.8K
+                          {inboundTotal}
                         </div>
                         <div className="text-[11px] text-[var(--bento-blue-delta)] mt-1">
-                          ↑ 18.4% <span className="text-[var(--bento-blue-muted)]">vs last month</span>
+                          {inboundChange === null ? (
+                            <span className="text-[var(--bento-blue-muted)]">Comparison unavailable</span>
+                          ) : (
+                            <>
+                              {changeText} <span className="text-[var(--bento-blue-muted)]">{changeLabel}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -405,7 +436,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         data-chart-bar-group="inbound-months"
                         className="h-[118px] flex items-end justify-between gap-1 sm:gap-2.5 px-0 sm:px-1"
                       >
-                        {INBOUND_BARS.map((bar, idx) => (
+                        {inboundBars.map((bar, idx) => (
                           <div
                             key={bar.month}
                             data-bar-height={bar.val}
@@ -1186,8 +1217,9 @@ export const HomePage: React.FC<HomePageProps> = ({
 
             <div
               className="text-center text-[11px] text-[var(--fg-faint)] pt-2"
+              title={seededPreview ? 'Local Convex preview · November 2026' : undefined}
             >
-              Refreshed just now
+              {inbound && !seededPreview ? 'Connected to workspace' : 'Refreshed just now'}
             </div>
           </div>
         </motion.div>
