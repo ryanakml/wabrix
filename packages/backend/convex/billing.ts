@@ -190,6 +190,7 @@ async function incrementUsageCounters(
     organizationId,
     now,
   );
+  const inboundCount = increments.inboundMessageCount ?? 0;
   const nextValues = {
     aiRunCount: (counter?.aiRunCount ?? 0) + (increments.aiRunCount ?? 0),
     aiPromptTokens:
@@ -200,9 +201,7 @@ async function incrementUsageCounters(
       (counter?.aiTotalTokens ?? 0) + (increments.aiTotalTokens ?? 0),
     aiEstimatedCostUsd:
       (counter?.aiEstimatedCostUsd ?? 0) + (increments.aiEstimatedCostUsd ?? 0),
-    inboundMessageCount:
-      (counter?.inboundMessageCount ?? 0) +
-      (increments.inboundMessageCount ?? 0),
+    inboundMessageCount: (counter?.inboundMessageCount ?? 0) + inboundCount,
     outboundMessageCount:
       (counter?.outboundMessageCount ?? 0) +
       (increments.outboundMessageCount ?? 0),
@@ -226,6 +225,28 @@ async function incrementUsageCounters(
       (increments.mediaProcessedCount ?? 0),
     updatedAt: now,
   };
+
+  if (inboundCount) {
+    const day = new Date(now);
+    day.setUTCHours(0, 0, 0, 0);
+    const dayStart = day.getTime();
+    const inbound = await ctx.db
+      .query("inboundDailyCounts")
+      .withIndex("by_organizationId_and_dayStart", (q) =>
+        q.eq("organizationId", organizationId).eq("dayStart", dayStart),
+      )
+      .unique();
+
+    if (inbound) {
+      await ctx.db.patch(inbound._id, { count: inbound.count + inboundCount });
+    } else {
+      await ctx.db.insert("inboundDailyCounts", {
+        organizationId,
+        dayStart,
+        count: inboundCount,
+      });
+    }
+  }
 
   if (counter) {
     await ctx.db.patch(counter._id, nextValues);
