@@ -47,7 +47,10 @@ it("requires explicit resolution evidence and counts only evaluated knowledge qu
       content: "Five days.", deliveryState: "delivered", createdAt: at + 4200, updatedAt: at + 4200,
       overviewAiReply: { latencyMs: 1600, sourceIds: [sourceId, sourceId], sourceMessageId: userMessageId },
     });
-    return { chat, gapChat, replyId, userMessageId, gapMessageId, organizationId };
+    await ctx.db.patch(chat, { lastMessagePreview: "Five days.", lastMessageAt: at + 4200 });
+    const otherOrgId = await ctx.db.insert("organizations", { name: "Other", clerkOrgId: "org_other", createdAt: at, updatedAt: at });
+    const otherChat = await ctx.db.insert("conversations", { ...base, organizationId: otherOrgId, lastInboundAt: at + 1000 });
+    return { chat, gapChat, replyId, userMessageId, gapMessageId, organizationId, otherChat };
   });
 
   const member = t.withIdentity({ subject: "user_review", org_id: "org_test" });
@@ -95,4 +98,16 @@ it("requires explicit resolution evidence and counts only evaluated knowledge qu
     organizationId: ids.organizationId, from: after.from, to: after.to, question: "Refund policy?", answer: "One assisted reply used it.",
   });
   expect((await member.query(api.overviewMetrics.getRecentAnalysis, {})).chats).toEqual([session]);
+
+  const recent = await member.query(api.dashboard.getOverviewRecentMessagesState, {});
+  expect(recent.clerkOrgId).toBe("org_test");
+  expect(recent.recentMessages).toHaveLength(2);
+  expect(recent.recentMessages).toContainEqual(expect.objectContaining({
+    conversationId: ids.chat, latestIncomingPreview: "How long does it take?", latestIncomingAt: at,
+  }));
+  const thread = await member.query(api.inbox.getInboxConversationThread, { conversationId: ids.chat });
+  expect(thread.conversation?.messages.map((message) => message.content))
+    .toEqual(["How long does it take?", "Five days."]);
+  const inaccessible = await member.query(api.inbox.getInboxConversationThread, { conversationId: ids.otherChat });
+  expect(inaccessible.conversation).toBeNull();
 });

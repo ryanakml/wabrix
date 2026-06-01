@@ -32,7 +32,7 @@ Open `/?preview=seeded#dashboard/overview` on that server.
 
 ## Overview metric audit
 
-The date filter uses completed UTC days. Charts plot recorded buckets and keep missing intervals visible. The drill-down opens the same metric rows and period used by its card. The Overview Assistant reads the same workspace query and stores recent analyses per user and workspace. It requires the workspace’s configured AI provider. Demo analyses use only the illustrated dataset.
+The date filter uses completed UTC days. Charts plot recorded buckets and keep missing intervals visible. The drill-down opens the same metric rows and period used by its card. The Overview Assistant reads the same workspace query and stores recent analyses per user and workspace. It requires the workspace’s configured AI provider. Demo analyses use only the illustrated dataset. Recent Chats opens real WhatsApp threads in the active workspace.
 
 | Area | Where the metric comes from | Coverage |
 | --- | --- | --- |
