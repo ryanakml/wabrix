@@ -1092,6 +1092,21 @@ export const getInboxChatWorkspace = query({
   },
 });
 
+export const getInboxConversationThread = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, { conversationId }) => {
+    const access = await requireOrgContext(ctx);
+    const conversation = await ctx.db.get(conversationId);
+    return {
+      clerkOrgId: access.clerkOrgId,
+      conversation: await buildSelectedConversationCore(
+        ctx,
+        conversation?.organizationId === access.organizationId ? conversation : null,
+      ),
+    };
+  },
+});
+
 export const getInboxContactsState = query({
   args: {},
   handler: async (ctx) => {

@@ -448,18 +448,26 @@ export const getOverviewRecentMessagesState = query({
         }
       }
 
+      const latestIncoming = await ctx.db.query("messages")
+        .withIndex("by_conversationId_and_role_and_createdAt", (q) =>
+          q.eq("conversationId", conv._id).eq("role", "user"),
+        )
+        .order("desc")
+        .first();
+
       recentMessages.push({
         id: conv._id,
         contactName,
         phone,
         initials,
-        latestIncomingPreview: conv.lastMessagePreview ?? "No messages yet",
-        latestIncomingAt: conv.lastInboundAt,
+        latestIncomingPreview: latestIncoming?.content.slice(0, 180) ?? "No messages yet",
+        latestIncomingAt: latestIncoming?.createdAt ?? conv.lastInboundAt,
         conversationId: conv._id,
       });
     }
 
     return {
+      clerkOrgId: access.clerkOrgId,
       recentMessages,
     };
   },

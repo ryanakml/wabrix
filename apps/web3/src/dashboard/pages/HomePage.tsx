@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { FunctionReturnType } from 'convex/server';
+import type { api } from '@wabrix/backend/convex/_generated/api';
 import { motion } from 'motion/react';
 import { useMotionPreference } from '../../preferences/motionPreference';
-import { Calendar, ChevronDown, HelpCircle, MessageSquare, Pencil, RotateCcw, Sparkles, Users, X } from 'lucide-react';
+import { Calendar, ChevronDown, HelpCircle, MessageSquare, RotateCcw, Sparkles, Users, X } from 'lucide-react';
 import { SteepComposer } from '../components/common/SteepComposer';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
@@ -12,6 +14,8 @@ import {
   type AnalysisSession, type MetricKey, type Period, type Snapshot,
 } from '../overview/metrics';
 
+export type RecentConversation = FunctionReturnType<typeof api.dashboard.getOverviewRecentMessagesState>['recentMessages'][number];
+
 export interface HomePageProps {
   days: Period;
   onPeriodChange: (days: Period) => void;
@@ -19,7 +23,10 @@ export interface HomePageProps {
   dataMode?: 'demo' | 'seeded' | 'live';
   greetingName?: string;
   overviewControls?: ReactNode;
-  recentChats?: AnalysisSession[];
+  recentChats?: RecentConversation[];
+  recentChatsLoading?: boolean;
+  onOpenRecentChat?: (chat: RecentConversation) => void;
+  analysisHistory?: AnalysisSession[];
   analyze?: (question: string, keys: MetricKey[]) => Promise<AnalysisSession>;
   onConnectDataSource: () => void;
   onTryDemoData: () => void;
@@ -36,12 +43,6 @@ export interface HomePageProps {
 
 const EASE_STEEP = [0.22, 1, 0.36, 1] as const;
 const PERIOD_OPTIONS = PERIODS.map((days) => ({ id: String(days), label: `Last ${days} days` }));
-const DEMO_CHATS = [
-  { id: 'demo-inbound', title: 'Inbound Velocity Analysis', keys: ['inbound'] as MetricKey[], minutesAgo: 15 },
-  { id: 'demo-support', title: 'AI Resolutions and Handoffs', keys: ['resolution', 'handoffs'] as MetricKey[], minutesAgo: 60 },
-  { id: 'demo-webhook', title: 'WhatsApp Webhook Health', keys: ['webhookEvents', 'webhookLatency'] as MetricKey[], minutesAgo: 180 },
-];
-
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
 function activityAge(createdAt: number, now: number) {
   const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000));
@@ -70,7 +71,7 @@ function demoAnswer(question: string, keys: MetricKey[], snapshot: Snapshot): st
 }
 
 export function HomePage({
-  days, onPeriodChange, snapshot, dataMode = 'live', greetingName, overviewControls, recentChats, analyze,
+  days, onPeriodChange, snapshot, dataMode = 'live', greetingName, overviewControls, recentChats = [], recentChatsLoading, onOpenRecentChat, analysisHistory, analyze,
   onConnectDataSource, onTryDemoData, onInviteTeammate, isSidebarOpen = true, onToggleSidebar, onOpenMobileNav,
   workspaceInitial, workspaceName, onOpenWorkspace, onOpenSearch, onNavigateToKnowledge,
 }: HomePageProps) {
@@ -95,10 +96,8 @@ export function HomePage({
   const isDemo = showDemo || dataMode === 'demo';
   const demo = useMemo(() => demoSnapshot(days), [days]);
   const view = isDemo ? demo : snapshot ?? emptySnapshot(days, clock);
-  const illustrativeChats = useMemo(() => isDemo ? DEMO_CHATS.map(({ id, title, keys, minutesAgo }) => ({
-    id, question: title, answer: demoAnswer(title, keys, demo), createdAt: demo.to - minutesAgo * 60_000, from: demo.from, to: demo.to,
-  })) : [], [isDemo, demo]);
-  const history = isDemo ? [...demoChats, ...illustrativeChats].slice(0, 5) : recentChats ?? [];
+  const savedAnalyses = isDemo ? demoChats : analysisHistory ?? [];
+  const otherAnalyses = savedAnalyses.filter((chat) => chat.id !== activeChat?.id);
   const open = (keys: MetricKey[], title: string = DEFINITIONS[keys[0]][0], rowLabel?: string) => setSelection({ keys, title, rowLabel });
   const handleActivateDemo = () => {
     setShowDemo(true);
@@ -147,11 +146,6 @@ export function HomePage({
         actions={<>
           {overviewControls}
           {hasData ? <>
-            <button type="button" aria-label="Configure data sources" title="Configure data sources" onClick={onConnectDataSource}
-              className="hidden min-[370px]:flex items-center min-h-[36px] md:min-h-0 gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer">
-              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Setup</span>
-            </button>
             <label className="relative flex items-center rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)]">
               <select aria-label="Overview date range" value={days} onChange={(event) => onPeriodChange(Number(event.target.value) as Period)}
                 className="min-h-[36px] md:min-h-0 appearance-none bg-transparent pl-2 pr-6 py-1 text-[12px] cursor-pointer">
@@ -290,16 +284,18 @@ export function HomePage({
                 </div>
                 <div className="relative lg:col-span-4 pt-1">
                   <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent chats</h3>
-                  {history.length === 0 && <p className="text-[12px] text-[var(--fg-muted-alt)]">No analysis chats yet</p>}
+                  {recentChatsLoading
+                    ? <p role="status" className="text-[12px] text-[var(--fg-muted-alt)]">Loading recent chats…</p>
+                    : recentChats.length === 0 && <p className="text-[12px] text-[var(--fg-muted-alt)]">No recent chats yet</p>}
                   <div className="space-y-1">
-                    {history.map((chat) => (
-                      <button key={chat.id} type="button" onClick={() => setActiveChat(chat)}
+                    {recentChats.map((chat) => (
+                      <button key={chat.id} type="button" onClick={() => onOpenRecentChat?.(chat)} title={chat.latestIncomingPreview}
                         className="w-full min-h-[36px] md:min-h-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] md:text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-recent-hover)] transition-all text-left cursor-pointer group">
                         <span className="flex items-center gap-2 truncate min-w-0">
                           <MessageSquare className="w-3.5 h-3.5 text-[var(--fg-faint-alt)] group-hover:text-[var(--fg-primary)] shrink-0" aria-hidden="true" />
-                          <span className="truncate text-[var(--fg-primary-90)] group-hover:text-[var(--fg-primary)]">{chat.question}</span>
+                          <span className="truncate text-[var(--fg-primary-90)] group-hover:text-[var(--fg-primary)]">{chat.contactName}</span>
                         </span>
-                        <time dateTime={new Date(chat.createdAt).toISOString()} className="text-[10.5px] text-[var(--fg-muted-alt)] shrink-0 tabular-nums">{activityAge(chat.createdAt, chat.id.startsWith('demo-') ? demo.to : clock)}</time>
+                        <time dateTime={new Date(chat.latestIncomingAt).toISOString()} className="text-[10.5px] text-[var(--fg-muted-alt)] shrink-0 tabular-nums">{activityAge(chat.latestIncomingAt, clock)}</time>
                       </button>
                     ))}
                   </div>
@@ -344,6 +340,15 @@ export function HomePage({
           </div>
           <p className="text-[12px] text-[var(--fg-secondary)]">{periodLabel(activeChat.from, activeChat.to)}{isDemo ? ' · Demo data' : ''}</p>
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{activeChat.answer}</p>
+          {otherAnalyses.length > 0 && (
+            <details className="border-t border-[var(--edge-control-subtle)] pt-3 text-[12px]">
+              <summary className="cursor-pointer text-[var(--fg-muted)]">Recent analyses</summary>
+              {otherAnalyses.map((chat) => (
+                <button type="button" key={chat.id} onClick={() => setActiveChat(chat)}
+                  className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-[var(--app-recent-hover)]">{chat.question}</button>
+              ))}
+            </details>
+          )}
         </div>}
       </ResponsiveSheet>
     </div>
