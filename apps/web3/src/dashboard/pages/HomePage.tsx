@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { useMotionPreference } from '../../preferences/motionPreference';
 import { Calendar, ChevronDown, HelpCircle, MessageSquare, Pencil, RotateCcw, Sparkles, Users, X } from 'lucide-react';
 import { SteepComposer } from '../components/common/SteepComposer';
 import { PageHeader } from '../components/common/PageHeader';
@@ -73,7 +74,7 @@ export function HomePage({
   onConnectDataSource, onTryDemoData, onInviteTeammate, isSidebarOpen = true, onToggleSidebar, onOpenMobileNav,
   workspaceInitial, workspaceName, onOpenWorkspace, onOpenSearch, onNavigateToKnowledge,
 }: HomePageProps) {
-  const reduceMotion = useReducedMotion();
+  const { reducedMotion } = useMotionPreference();
   const [hasData, setHasData] = useState(true);
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
@@ -265,7 +266,7 @@ export function HomePage({
           </div>
         </div>
       ) : (
-        <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+        <motion.div initial={reducedMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.38, ease: EASE_STEEP }} className="flex-1 overflow-y-auto scrollbar-thin">
           <div className="max-w-[1060px] mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 pb-24 lg:pb-20 space-y-5 lg:space-y-7">
             <div>

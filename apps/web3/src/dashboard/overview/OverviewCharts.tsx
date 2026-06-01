@@ -1,5 +1,6 @@
 import { useId } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { useMotionPreference } from '../../preferences/motionPreference';
 import { dayLabel, type Point } from './metrics';
 
 export type ChartColor = 'blue' | 'purple' | 'green';
@@ -36,11 +37,11 @@ function Tick({ at, color, current, first = false }: {
 }
 
 export function Columns({ series, color }: { series: Point[]; color: ChartColor }) {
-  const reduced = useReducedMotion();
+  const { preference, reducedMotion: reduced } = useMotionPreference();
   const { group, height, plot, bar } = bars[color];
   const maximum = Math.max(1, ...series.map(({ value }) => value ?? 0));
   return (
-    <div data-chart-bar-group={group}
+    <div key={preference} data-chart-bar-group={group}
       className={`${height} relative flex items-end justify-between gap-1 sm:gap-2.5 sm:px-1`} aria-hidden="true">
       {color === 'green' && (
         <div className="absolute left-1 right-1 bottom-[62px] border-t border-dashed border-[var(--bento-green-target)] opacity-50" />
@@ -93,7 +94,7 @@ function monotonePath(points: Coordinate[]) {
 
 export function Spline({ series, color, small = false }: { series: Point[]; color: ChartColor; small?: boolean }) {
   const id = useId();
-  const reduce = useReducedMotion();
+  const { preference, reducedMotion: reduce } = useMotionPreference();
   const values = series.flatMap((point) => point.value === null ? [] : [point.value]);
   if (!values.length) return null;
 
@@ -121,7 +122,7 @@ export function Spline({ series, color, small = false }: { series: Point[]; colo
   const line = `var(--bento-${color}-line)`;
   return (
     <div aria-hidden="true">
-      <motion.svg viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="none"
+      <motion.svg key={preference} viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="none"
         initial={reduce ? false : 'hidden'} whileInView="drawn"
         viewport={{ once: true, amount: 0.25 }}
         className={`w-full overflow-visible ${small ? 'h-[27px]' : frame.css}`}>
@@ -165,12 +166,12 @@ export function Spline({ series, color, small = false }: { series: Point[]; colo
 }
 
 export function Gauge({ value, color }: { value: number; color: 'blue' | 'green' }) {
-  const reduce = useReducedMotion();
+  const { preference, reducedMotion: reduce } = useMotionPreference();
   const r = color === 'blue' ? 48 : 46;
   const circumference = 2 * Math.PI * r;
   const offset = circumference * (1 - Math.min(value, 100) / 100);
   return (
-    <svg className="w-full h-full -rotate-90 absolute inset-0" viewBox="0 0 120 120" aria-hidden="true">
+    <svg key={preference} className="w-full h-full -rotate-90 absolute inset-0" viewBox="0 0 120 120" aria-hidden="true">
       <circle cx="60" cy="60" r={r} fill="none" stroke="var(--bento-neutral-track)" strokeWidth="7" />
       {value > 0 && <motion.circle cx="60" cy="60" r={r} fill="none" stroke={`var(--bento-${color}-bar)`}
         strokeWidth="7" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={reduce ? offset : undefined}

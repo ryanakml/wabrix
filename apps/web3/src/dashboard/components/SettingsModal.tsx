@@ -22,6 +22,7 @@ import { SteepDropdown } from './common/SteepDropdown';
 import { SteepModal } from './common/SteepModal';
 import { ThemeControl } from './common/ThemeControl';
 import { useTheme } from '../../theme/themeContext';
+import { useMotionPreference } from '../../preferences/motionPreference';
 import { useAccessibleOverlay } from '../hooks/useAccessibleOverlay';
 import { useViewport } from '../hooks/useViewport';
 
@@ -33,6 +34,11 @@ interface SettingsModalProps {
   workspace: Workspace;
   onUpdateWorkspaceName: (name: string) => void;
 }
+
+const MOTION_OPTIONS = [
+  { id: 'full', label: 'Full motion', description: 'Animate charts and transitions.' },
+  { id: 'reduced', label: 'Reduced motion', description: 'Limit movement and show chart values immediately.' },
+] as const;
 
 const THEME_PALETTES = [
   {
@@ -101,6 +107,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Themes state
   const { resolvedTheme } = useTheme();
+  const { preference: motionPreference, setPreference: setMotionPreference } = useMotionPreference();
   const [selectedThemeId, setSelectedThemeId] = useState('vivid');
   const [previewOverride, setPreviewOverride] = useState<{
     base: 'dark' | 'light';
@@ -869,6 +876,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </p>
                       </div>
                     </div>
+
+                    <fieldset>
+                      <legend className="text-[12px] font-medium text-[var(--fg-subtle)] uppercase tracking-wider mb-2">
+                        Motion
+                      </legend>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-[var(--app-card)] border border-[var(--edge-card)] rounded-xl p-3.5">
+                        {MOTION_OPTIONS.map(({ id, label, description }) => (
+                          <label key={id} className={`flex items-start gap-2 rounded-lg p-2.5 border cursor-pointer focus-within:ring-2 focus-within:ring-[var(--focus-ring)]/60 ${motionPreference === id
+                            ? 'bg-[var(--app-nav-tab-active)] border-[var(--edge-strong)]'
+                            : 'bg-[var(--app-input)] border-[var(--edge-card)] hover:border-[var(--edge-control-hover)]'}`}>
+                            <input type="radio" name="web3-motion" value={id} checked={motionPreference === id}
+                              onChange={() => setMotionPreference(id)} className="mt-0.5 size-3.5 shrink-0 accent-[var(--fg-primary)]" />
+                            <span>
+                              <span className="block text-[12.5px] font-medium text-[var(--fg-primary)]">{label}</span>
+                              <span className="block text-[11px] leading-snug text-[var(--fg-muted)]">{description}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
 
                     <div>
                       <div className="text-[12px] font-medium text-[var(--fg-subtle)] uppercase tracking-wider mb-2">
