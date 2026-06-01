@@ -3,11 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { ThemeProvider } from './theme/ThemeProvider'
+import { MotionPreferenceProvider } from './preferences/MotionPreferenceProvider'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <App />
+      <MotionPreferenceProvider>
+        <App />
+      </MotionPreferenceProvider>
     </ThemeProvider>
   </StrictMode>,
 )
