@@ -14,7 +14,7 @@ type Surface = ChartColor | 'neutral';
 const surface = {
   blue: 'bg-[var(--bento-blue-bg)] hover:bg-[var(--bento-blue-hover)] ring-[var(--bento-blue-border)]',
   purple: 'bg-[var(--bento-purple-bg)] hover:bg-[var(--bento-purple-hover)] ring-[var(--bento-purple-border)]',
-  green: 'bg-[var(--bento-green-bg)] hover:bg-[var(--bento-green-hover)] ring-[var(--bento-green-border)]',
+  green: 'bg-[var(--bento-green-bg)] ring-[var(--bento-green-border)]',
   neutral: 'bg-[var(--bento-neutral-bg)] hover:bg-[var(--bento-neutral-hover)] ring-[var(--bento-neutral-border)]',
 };
 const headingClass = 'text-[13px] font-medium text-[var(--fg-primary-90)] leading-snug';
@@ -66,11 +66,11 @@ function Caption({ children }: { children: ReactNode }) {
   return <p className={`mt-0.5 text-[11.5px] leading-snug ${muted}`}>{children}</p>;
 }
 
-function ShowMetric({ id, metric, size = 'text-[26px]', align, inline = false }: {
-  id: MetricKey; metric?: Metric; size?: string; align?: string; inline?: boolean;
+function ShowMetric({ id, metric, size = 'text-[26px]', align, inline = false, showSubtitle = true }: {
+  id: MetricKey; metric?: Metric; size?: string; align?: string; inline?: boolean; showSubtitle?: boolean;
 }) {
   if (!metric) return <EmptyMetric />;
-  const detail = metricSubtitle(id, metric);
+  const detail = showSubtitle ? metricSubtitle(id, metric) : undefined;
   const change = comparison(metric.value, metric.previous);
   return (
     <div className={`${align ?? ''} ${inline ? 'flex sm:block items-end justify-between gap-2' : ''}`}>
@@ -128,6 +128,7 @@ function VolumeCard({ id, color, metric, open }: {
   id: 'inbound' | 'knowledgeReplies'; color: 'blue' | 'purple'; metric?: Metric; open: Open;
 }) {
   const inbound = id === 'inbound';
+  const countryDefinition = useId();
   return (
     <Card id={id} color={color} open={open} className="lg:col-span-8">
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 flex-1">
@@ -139,7 +140,20 @@ function VolumeCard({ id, color, metric, open }: {
           {metric?.series?.length ? <div className="pt-4 sm:pt-6"><Columns color={color} series={metric.series} /></div> : null}
         </div>
         <div className="md:col-span-5 flex flex-col pt-4 border-t border-[var(--bento-blue-divider)] md:pt-0 md:border-t-0">
-          <h5 className={`${headingClass} mb-2 sm:mb-3`}>{inbound ? 'Country' : 'Top Sources'}</h5>
+          <h5 className={`${headingClass} mb-2 sm:mb-3`}>
+            {inbound ? (
+              <span className="group/country relative inline-flex">
+                <button type="button" aria-describedby={countryDefinition} onClick={() => open(['inbound'])}
+                  className="pointer-events-auto rounded-sm cursor-pointer focus-visible:outline-2">
+                  Country
+                </button>
+                <span id={countryDefinition} role="tooltip"
+                  className="absolute left-0 top-full z-20 mt-1 w-52 rounded-md border border-[var(--edge-card)] bg-[var(--app-sheet)] p-2 text-[11px] font-normal text-[var(--fg-primary)] shadow-md opacity-0 group-hover/country:opacity-100 group-focus-within/country:opacity-100">
+                  Based on the sender’s phone numbering region. The sender may be elsewhere.
+                </span>
+              </span>
+            ) : 'Top Sources'}
+          </h5>
           {rankedValues(metric?.rows, inbound ? 'country' : 'sources')}
         </div>
       </div>
@@ -182,7 +196,7 @@ function BigCard({ id, metric, snapshot, color, on, open, className, size, ink }
       <MetricTitle metric={id} />
       {snapshot && <Caption>{periodLabel(snapshot.from, snapshot.to)}</Caption>}
       <div className="my-auto text-center py-3">
-        <ShowMetric id={id} metric={metric} size={size} />
+        <ShowMetric id={id} metric={metric} size={size} showSubtitle={id !== 'resolved'} />
       </div>
     </Card>
   );
@@ -264,19 +278,19 @@ function FirstResponse({ metric, open }: { metric?: Metric; open: Open }) {
   const ai = onlyHuman ? undefined : metric?.value;
   const human = onlyHuman ? metric?.value : metric?.secondary;
   return (
-    <Card id="firstResponse" color="blue" on="neutral" open={open} className="md:col-span-4 !p-3 sm:!px-4">
+    <Card id="firstResponse" color="blue" on="neutral" open={open} className="md:col-span-4 !px-3 !py-3.5 sm:!px-4">
       <MetricTitle metric="firstResponse" />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-1.5 mt-auto">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 pt-2 mt-auto">
         <div className="flex items-center gap-2 min-w-0">
           <div>
-            <div className="text-[10.5px] leading-tight font-medium text-[var(--bento-blue-code)]">AI</div>
+            <div className="mb-0.5 text-[10.5px] leading-tight font-medium text-[var(--bento-blue-code)]">AI</div>
             {ai === undefined ? <EmptyMetric inline /> : <div className="text-[19px] tabular-nums leading-tight tracking-tight text-[var(--fg-primary)] whitespace-nowrap">{duration(ai)}</div>}
           </div>
           {ai !== undefined && metric?.series?.length ? <div className="flex-1 min-w-0"><Spline series={metric.series} color="blue" small /></div> : null}
         </div>
         <div className="min-w-0 border-l border-[var(--edge-control-subtle)] pl-3 sm:pl-4 flex items-center gap-2">
           <div>
-            <div className="text-[10.5px] leading-tight font-medium text-[var(--fg-secondary)]">Human</div>
+            <div className="mb-0.5 text-[10.5px] leading-tight font-medium text-[var(--fg-secondary)]">Human</div>
             {human === undefined ? <EmptyMetric inline /> : <div className="text-[19px] tabular-nums leading-tight tracking-tight text-[var(--fg-primary)] whitespace-nowrap">{duration(human)}</div>}
           </div>
           {onlyHuman && metric?.series?.length ? <div className="flex-1 min-w-0"><Spline series={metric.series} color="blue" small /></div> : null}
@@ -320,7 +334,7 @@ export function OverviewBento({ snapshot, open }: { snapshot: Snapshot; open: Op
           <GaugeCard id="resolution" color="blue" metric={m.resolution} open={open} />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          <BigCard id="resolved" metric={m.resolved} snapshot={snapshot} color="blue" open={open}
+          <BigCard id="resolved" metric={m.resolved} color="blue" open={open}
             className="md:col-span-5 min-h-[180px] md:min-h-[215px]" size="text-[34px]" />
           <WideChartCard id="handoffs" metric={m.handoffs} color="blue" on="neutral" open={open}
             className="md:col-span-7 min-h-[196px] md:min-h-[215px]" />
