@@ -6,6 +6,7 @@ import { motion } from 'motion/react';
 import { useMotionPreference } from '../../preferences/motionPreference';
 import { Calendar, ChevronDown, HelpCircle, MessageSquare, RotateCcw, Sparkles, Users, X } from 'lucide-react';
 import { SteepComposer } from '../components/common/SteepComposer';
+import { SteepDropdown } from '../components/common/SteepDropdown';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { MetricDetail, NeedsAttention, OverviewBento, type MetricSelection } from '../overview/OverviewBento';
@@ -150,6 +151,8 @@ export function HomePage({
     void runAnalysis(askQuery, metricMentions);
   }
 
+  const handlePeriodChange = (period: string) => onPeriodChange(Number(period) as Period);
+
   return (
     <div className="flex-1 flex flex-col h-full text-[var(--fg-primary)] relative overflow-hidden">
       <PageHeader title="Overview" isSidebarOpen={isSidebarOpen} onToggleSidebar={onToggleSidebar}
@@ -158,13 +161,18 @@ export function HomePage({
         actions={<>
           {overviewControls}
           {hasData ? <>
-            <label className="relative flex items-center rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)]">
-              <select aria-label="Overview date range" value={days} onChange={(event) => onPeriodChange(Number(event.target.value) as Period)}
-                className="min-h-[36px] md:min-h-0 appearance-none bg-transparent pl-2 pr-6 py-1 text-[12px] cursor-pointer">
-                {PERIOD_OPTIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 pointer-events-none absolute right-1.5" aria-hidden="true" />
-            </label>
+            <SteepDropdown value={String(days)} onChange={handlePeriodChange} options={PERIOD_OPTIONS}
+              headerTitle="Time" align="right" widthClass="w-[190px]"
+              customTrigger={(selected, isOpen) => (
+                <button type="button" aria-label={`Overview date range, ${selected?.label}`} aria-expanded={isOpen}
+                  className={`flex min-h-[44px] md:min-h-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] cursor-pointer transition-colors ${isOpen
+                    ? 'bg-[var(--app-header-hover)] text-[var(--fg-primary)]'
+                    : 'text-[var(--fg-muted)] hover:bg-[var(--app-header-hover)] hover:text-[var(--fg-primary)]'}`}>
+                  {selected?.label}
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            />
             <button type="button" data-testid="home-toggle-empty" aria-label="Switch back to onboarding empty state"
               title="Empty state" onClick={handleResetToEmpty}
               className="min-h-[36px] md:min-h-0 flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer">
@@ -296,7 +304,7 @@ export function HomePage({
                   <SteepComposer value={askQuery} onChange={setAskQuery} onSubmit={handleAskSubmit}
                     placeholder="Ask anything about your WhatsApp conversations, SLA, or knowledge sources…"
                     onAttachDoc={onNavigateToKnowledge} onMentionMetric={() => setShowMetricPicker(true)}
-                    timePeriod={String(days)} timeOptions={PERIOD_OPTIONS} onTimeChange={(period) => onPeriodChange(Number(period) as Period)}
+                    timePeriod={String(days)} timeOptions={PERIOD_OPTIONS} onTimeChange={handlePeriodChange}
                     isSubmitting={submitting} className="min-h-[96px]" />
                   {analysisError && <p role="status" className="mt-2 text-[12px] text-[var(--fg-secondary)]">{analysisError}</p>}
                 </div>
