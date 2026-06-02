@@ -124,12 +124,13 @@ async function attentionCounts(ctx: QueryCtx, org: Id<"organizations">, now: num
   let awaiting = 0;
   let breached = 0;
   for (const conversation of open) {
-    const lastReply = await ctx.db.query("messages")
+    const recentMessages = await ctx.db.query("messages")
       .withIndex("by_conversation_created_at", (q) =>
         q.eq("conversationId", conversation._id).gte("createdAt", conversation.lastInboundAt))
       .order("desc").take(51);
-    if (lastReply.length > 50) return undefined;
-    if (!lastReply.some((message) =>
+    if (recentMessages.length > 50) return undefined;
+    const hasInbound = recentMessages.some((message) => message.role === "user" && message.source === "whatsapp_inbound");
+    if (hasInbound && !recentMessages.some((message) =>
       (message.role === "agent" || message.role === "assistant") &&
       (sentStates as readonly string[]).includes(message.deliveryState))) awaiting += 1;
 

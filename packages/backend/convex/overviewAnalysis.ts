@@ -1,6 +1,6 @@
 "use node";
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Id } from "./_generated/dataModel.js";
 import { action } from "./_generated/server.js";
@@ -23,7 +23,7 @@ export const analyze = action({
   handler: async (ctx, args): Promise<Answer> => {
     const question = args.question.trim();
     if (question.length < 1 || question.length > 2000 || args.keys.length > 17) {
-      throw new Error("Enter a question between 1 and 2,000 characters.");
+      throw new ConvexError("OVERVIEW_QUESTION_INVALID");
     }
     const { orgId, snapshot } = await ctx.runQuery(internal.overviewMetrics.getAnalysisContext, { days: args.days });
     const selected = args.keys.length
@@ -32,16 +32,18 @@ export const analyze = action({
     let answer = "Not enough data to analyze the selected metrics for this period.";
     if (Object.values(selected).some((metric) => metric !== null)) {
       const runtime = await ctx.runQuery(internal.configuration.getBotStudioRuntimeState, {});
-      if (!runtime || runtime.organizationId !== orgId) throw new Error("Set up an AI provider in Bot Studio.");
+      if (!runtime || runtime.organizationId !== orgId || !runtime.provider.isActive) {
+        throw new ConvexError("OVERVIEW_AI_PROVIDER_REQUIRED");
+      }
       const guard = await ctx.runQuery(internal.billing.getUsageGuardState, { organizationId: orgId });
-      if (guard.usage.aiTokens >= guard.limits.aiTokens) throw new Error("The workspace has reached its AI usage limit.");
+      if (guard.usage.aiTokens >= guard.limits.aiTokens) throw new ConvexError("OVERVIEW_AI_USAGE_LIMIT");
       const provider = runtime.provider;
       if (provider.providerType === "digitalocean_reference") {
         validateDigitalOceanReferenceConfig({ endpointUrl: provider.endpointUrl, modelId: provider.modelId });
       }
       const key = await decryptSecret(provider.apiKeyEncrypted) ??
         (provider.providerType === "google" ? process.env.GOOGLE_GENERATIVE_AI_API_KEY : undefined);
-      if (!key) throw new Error("Set up an AI provider in Bot Studio.");
+      if (!key) throw new ConvexError("OVERVIEW_AI_PROVIDER_REQUIRED");
 
       const ai = await generateWithPrimaryModel({
         organizationId: orgId,
