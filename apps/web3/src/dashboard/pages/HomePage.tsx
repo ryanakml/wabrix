@@ -10,7 +10,7 @@ import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { MetricDetail, NeedsAttention, OverviewBento, type MetricSelection } from '../overview/OverviewBento';
 import { demoSnapshot } from '../overview/demo';
 import {
-  DEFINITIONS, PERIODS, emptySnapshot, metricValue, metricSubtitle, periodLabel,
+  DAY_MS, DEFINITIONS, PERIODS, emptySnapshot, metricValue, metricSubtitle, periodLabel,
   type AnalysisSession, type MetricKey, type Period, type Snapshot,
 } from '../overview/metrics';
 
@@ -44,6 +44,7 @@ export interface HomePageProps {
 const EASE_STEEP = [0.22, 1, 0.36, 1] as const;
 const PERIOD_OPTIONS = PERIODS.map((days) => ({ id: String(days), label: `Last ${days} days` }));
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
+const snapshotDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 function activityAge(createdAt: number, now: number) {
   const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000));
   if (minutes === 0) return 'Just now';
@@ -96,6 +97,7 @@ export function HomePage({
   const isDemo = showDemo || dataMode === 'demo';
   const demo = useMemo(() => demoSnapshot(days), [days]);
   const view = isDemo ? demo : snapshot ?? emptySnapshot(days, clock);
+  const snapshotCutoff = isDemo || (dataMode === 'seeded' && snapshot) ? view.to - DAY_MS : undefined;
   const savedAnalyses = isDemo ? demoChats : analysisHistory ?? [];
   const otherAnalyses = savedAnalyses.filter((chat) => chat.id !== activeChat?.id);
   const open = (keys: MetricKey[], title: string = DEFINITIONS[keys[0]][0], rowLabel?: string) => setSelection({ keys, title, rowLabel });
@@ -269,8 +271,14 @@ export function HomePage({
                   <span>Good afternoon{greetingName || isDemo ? ` ${greetingName ?? 'bryan'}!` : ''}</span>
                   <span className="text-[18px]" aria-hidden="true">⛅</span>
                 </h2>
-                {isDemo && <span className="text-[11.5px] text-[var(--fg-muted-alt)]">Demo data</span>}
-                {dataMode === 'seeded' && !isDemo && <span className="text-[11.5px] text-[var(--fg-muted-alt)]">Local data preview</span>}
+                {(isDemo || dataMode === 'seeded') && (
+                  <span className="text-[11.5px] text-[var(--fg-muted-alt)]">
+                    {isDemo ? 'Demo data' : 'Local data preview'}
+                    {snapshotCutoff !== undefined && <> · Through <time dateTime={new Date(snapshotCutoff).toISOString().slice(0, 10)}>
+                      {snapshotDate.format(snapshotCutoff)}
+                    </time> (UTC)</>}
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-6 items-start">
                 <div className="relative lg:col-span-8" ref={inputRegion}>
