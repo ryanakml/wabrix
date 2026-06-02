@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { FunctionReturnType } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import type { api } from '@wabrix/backend/convex/_generated/api';
 import { motion } from 'motion/react';
 import { useMotionPreference } from '../../preferences/motionPreference';
@@ -43,6 +44,11 @@ export interface HomePageProps {
 
 const EASE_STEEP = [0.22, 1, 0.36, 1] as const;
 const PERIOD_OPTIONS = PERIODS.map((days) => ({ id: String(days), label: `Last ${days} days` }));
+const ANALYSIS_ERRORS: Readonly<Record<string, string>> = {
+  OVERVIEW_QUESTION_INVALID: 'Enter a question between 1 and 2,000 characters.',
+  OVERVIEW_AI_PROVIDER_REQUIRED: 'Configure an active AI provider in Bot Studio to analyze workspace metrics.',
+  OVERVIEW_AI_USAGE_LIMIT: 'This workspace has reached its AI usage limit.',
+};
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
 const snapshotDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 function activityAge(createdAt: number, now: number) {
@@ -128,8 +134,12 @@ export function HomePage({
       setAskQuery('');
       setMetricMentions([]);
       setActiveChat(chat);
-    } catch {
-      setAnalysisError('Analysis could not be completed. Try again.');
+    } catch (error) {
+      const code = error instanceof ConvexError && typeof error.data === 'string' ? error.data : undefined;
+      setAnalysisError(
+        code && Object.hasOwn(ANALYSIS_ERRORS, code) ? ANALYSIS_ERRORS[code]
+          : 'Analysis could not be completed. Try again.',
+      );
     } finally {
       setSubmitting(false);
     }
