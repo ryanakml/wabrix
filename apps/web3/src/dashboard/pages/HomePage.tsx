@@ -134,6 +134,10 @@ export const HomePage: React.FC<HomePageProps> = ({
   const changeText = inboundChange == null ? '↑ 18.4%'
     : `${inboundChange < 0 ? '↓' : '↑'} ${Math.abs(inboundChange).toFixed(1)}%`;
   const changeLabel = seededPreview || !inbound ? 'vs last month' : 'vs same closed days last month';
+  const countryRows = inbound?.countries?.map(({ countryCode, count }) => ({
+    code: countryCode,
+    value: seededPreview ? `${(count / 1000).toFixed(1)}K` : compactNumber.format(count),
+  })) ?? SAMPLE_COUNTRIES;
 
   const handleActivateDemo = () => {
     setHasData(true);
@@ -478,10 +482,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                   {/* Right Region Breakdown (5 cols) */}
                   <div
-                    data-overview-country-source="sample"
+                    data-overview-country-source={inbound?.countries ? (seededPreview ? 'seeded' : 'live') : 'sample'}
                     className="relative md:col-span-5 flex flex-col pt-4 border-t border-[var(--bento-blue-divider)] md:pt-0 md:border-t-0"
                   >
-                    <PendingDataDot metric="Country" />
+                    {!inbound?.countries && <PendingDataDot metric="Country" />}
                     <span
                       className="text-[13px] font-medium text-[var(--fg-primary-90)] mb-3"
                       title="Inbound messages this month by phone numbering region"
@@ -489,13 +493,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                       Country
                     </span>
                     <div className="divide-y divide-[var(--bento-blue-divider)] text-[12px] flex-1 flex flex-col justify-center">
-                      {SAMPLE_COUNTRIES.map(({ code, value }) => (
+                      {countryRows.length === 0 && (
+                        <span className="text-[var(--bento-blue-muted)]">No inbound messages this month</span>
+                      )}
+                      {countryRows.map(({ code, value }) => (
                         <div
                           key={code}
                           data-country-code={code}
                           className="py-2 flex items-center justify-between"
                         >
-                          <span className="text-[var(--bento-blue-code)]">{code}</span>
+                          <span className="text-[var(--bento-blue-code)]">{code === 'ZZ' ? 'Unknown' : code}</span>
                           <span className="text-[var(--bento-blue-val)] tabular-nums">{value}</span>
                         </div>
                       ))}

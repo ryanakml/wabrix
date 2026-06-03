@@ -22,6 +22,13 @@ describe("Overview inbound data", () => {
 
     expect(preview?.total).toBe(14_800);
     expect(preview?.changePercent).toBe(18.4);
+    expect(preview?.countries).toEqual([
+      { countryCode: "ID", count: 8_400 },
+      { countryCode: "SG", count: 2_600 },
+      { countryCode: "MY", count: 1_900 },
+      { countryCode: "AU", count: 1_100 },
+      { countryCode: "US", count: 800 },
+    ]);
     const counts = preview?.series.map(({ count }) => count) ?? [];
     expect(counts.map((count) => Math.round(100 * count / Math.max(...counts)))).toEqual([
       54, 60, 65, 71, 80, 86, 92, 100, 83,
@@ -70,16 +77,17 @@ describe("Overview inbound data", () => {
       return [one, two];
     });
     const member = t.withIdentity({ subject: "user_overview", org_id: "org_overview" });
-    const addInbound = (timestamp: number, count: number) =>
+    const addInbound = (timestamp: number, count: number, inboundCountryCode?: string) =>
       t.mutation(internal.billing.incrementUsageCountersMutation, {
         organizationId,
         now: timestamp,
         inboundMessageCount: count,
+        inboundCountryCode,
       });
     await addInbound(Date.UTC(2026, 9, 22), 10);
     await addInbound(Date.UTC(2026, 9, 27), 90);
-    await addInbound(Date.UTC(2026, 10, 22), 8);
-    await addInbound(Date.UTC(2026, 10, 22, 12), 4);
+    await addInbound(Date.UTC(2026, 10, 22), 8, "ID");
+    await addInbound(Date.UTC(2026, 10, 22, 12), 4, "ID");
     const today = await addInbound(now, 500);
     await t.mutation(internal.billing.incrementUsageCountersMutation, {
       organizationId: otherOrgId,
@@ -89,6 +97,10 @@ describe("Overview inbound data", () => {
 
     const result = await member.query(api.dashboard.getOverviewInboundState, {});
     expect(result).toMatchObject({ clerkOrgId: "org_overview", total: 512, changePercent: 20 });
+    expect(result.countries).toEqual([
+      { countryCode: "ZZ", count: 500 },
+      { countryCode: "ID", count: 12 },
+    ]);
     expect(result.series.slice(-2).map(({ count }) => count)).toEqual([100, 512]);
     await expect(t.query(api.dashboard.getOverviewInboundState, {})).rejects.toThrow("Unauthenticated");
 
@@ -96,6 +108,7 @@ describe("Overview inbound data", () => {
     await expect(member.query(api.dashboard.getOverviewInboundState, {})).resolves.toMatchObject({
       total: 513,
       changePercent: null,
+      countries: null,
     });
   });
 });
