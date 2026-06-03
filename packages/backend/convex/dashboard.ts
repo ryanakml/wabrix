@@ -223,6 +223,8 @@ async function readOverviewInbound(
   const currentCounter = monthlyCounters.get(currentStart);
   const current = currentCounter?.inboundMessageCount ?? 0;
   const previous = monthlyCounters.get(previousStart)?.inboundMessageCount ?? 0;
+  const countryEntries = Object.entries(currentCounter?.inboundByCountry ?? {});
+  const countryTotal = countryEntries.reduce((sum, [, count]) => sum + count, 0);
   const sumDays = (start: number, end: number) => days
     .filter((day) => day.dayStart >= start && day.dayStart < end)
     .reduce((sum, day) => sum + day.count, 0);
@@ -237,6 +239,15 @@ async function readOverviewInbound(
 
   return {
     total: current,
+    countries: countryTotal === current
+      ? countryEntries
+        .filter(([, count]) => count > 0)
+        .sort(([countryA, countA], [countryB, countB]) =>
+          countB - countA || countryA.localeCompare(countryB),
+        )
+        .slice(0, 5)
+        .map(([countryCode, count]) => ({ countryCode, count }))
+      : null,
     changePercent: hasCoverage && elapsedDays > 0 && previousComparable > 0
       ? calculateTrendPercent(sumDays(currentStart, currentStart + comparableDuration), previousComparable)
       : null,
@@ -300,6 +311,9 @@ export const seedOverviewInboundPreview = internalMutation({
     for (const [index, periodStart] of monthStarts.entries()) {
       const isCurrent = index === heights.length - 1;
       const inboundMessageCount = isCurrent ? 14800 : Math.round(17831 * (heights[index] ?? 0) / 100);
+      const countryCounts = isCurrent
+        ? { inboundByCountry: { ID: 8400, SG: 2600, MY: 1900, AU: 1100, US: 800 } }
+        : {};
       const periodKey = new Date(periodStart).toISOString().slice(0, 7);
       const existing = await ctx.db
         .query("usageCounters")
@@ -308,13 +322,14 @@ export const seedOverviewInboundPreview = internalMutation({
         )
         .unique();
       if (existing) {
-        await ctx.db.patch(existing._id, { inboundMessageCount });
+        await ctx.db.patch(existing._id, { inboundMessageCount, ...countryCounts });
       } else {
         await ctx.db.insert("usageCounters", {
           organizationId,
           periodKey,
           periodStart,
           inboundMessageCount,
+          ...countryCounts,
           aiRunCount: 0,
           aiPromptTokens: 0,
           aiCompletionTokens: 0,
