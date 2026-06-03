@@ -26,6 +26,7 @@ type UsageIncrementInput = {
   aiTotalTokens?: number;
   aiEstimatedCostUsd?: number;
   inboundMessageCount?: number;
+  inboundCountryCode?: string;
   outboundMessageCount?: number;
   outboundTemplateMessageCount?: number;
   deliverySentCount?: number;
@@ -248,8 +249,20 @@ async function incrementUsageCounters(
     }
   }
 
+  const country = increments.inboundCountryCode;
+  const countryKey = country && /^[A-Z]{2}$/.test(country) ? country : "ZZ";
+  const previousCountryCounts = counter?.inboundByCountry ?? {};
+  const countryCounts = inboundCount
+    ? {
+        inboundByCountry: {
+          ...previousCountryCounts,
+          [countryKey]: (previousCountryCounts[countryKey] ?? 0) + inboundCount,
+        },
+      }
+    : {};
+
   if (counter) {
-    await ctx.db.patch(counter._id, nextValues);
+    await ctx.db.patch(counter._id, { ...nextValues, ...countryCounts });
     return counter._id;
   }
 
@@ -258,6 +271,7 @@ async function incrementUsageCounters(
     periodKey: period.periodKey,
     periodStart: period.periodStart,
     ...nextValues,
+    ...countryCounts,
     createdAt: now,
   });
 }
@@ -499,6 +513,7 @@ export const incrementUsageCountersMutation = internalMutation({
     aiTotalTokens: v.optional(v.number()),
     aiEstimatedCostUsd: v.optional(v.number()),
     inboundMessageCount: v.optional(v.number()),
+    inboundCountryCode: v.optional(v.string()),
     outboundMessageCount: v.optional(v.number()),
     outboundTemplateMessageCount: v.optional(v.number()),
     deliverySentCount: v.optional(v.number()),
