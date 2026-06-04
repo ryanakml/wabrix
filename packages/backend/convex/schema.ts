@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { assistantCategory, assistantEnvironment, assistantEvidence, assistantScope, generationStatus } from "./lib/assistantContract.js";
 
 export default defineSchema({
   users: defineTable({
@@ -83,6 +84,47 @@ export default defineSchema({
     to: v.number(),
     createdAt: v.number(),
   }).index("by_organizationId_and_userId_and_createdAt", ["organizationId", "userId", "createdAt"]),
+
+  assistantSessions: defineTable({
+    organizationId: v.id("organizations"),
+    userId: v.id("users"),
+    scope: assistantScope,
+    environment: assistantEnvironment,
+    title: v.string(),
+    snippet: v.string(),
+    searchText: v.string(),
+    category: assistantCategory,
+    days: v.union(v.literal(7), v.literal(30), v.literal(90)),
+    updatedAt: v.number(),
+    archivedAt: v.optional(v.number()),
+    activeTurnId: v.optional(v.id("assistantTurns")),
+    legacyAnalysisId: v.optional(v.id("overviewAnalysisSessions")),
+  })
+    .index("by_owner_scope_environment", ["organizationId", "userId", "scope", "environment", "archivedAt", "updatedAt"])
+    .index("by_legacy_analysis", ["legacyAnalysisId"])
+    .searchIndex("search_history", {
+      searchField: "searchText",
+      filterFields: ["organizationId", "userId", "scope", "environment", "archivedAt", "category"],
+    }),
+
+  assistantTurns: defineTable({
+    organizationId: v.id("organizations"),
+    userId: v.id("users"),
+    sessionId: v.id("assistantSessions"),
+    requestId: v.string(),
+    question: v.string(),
+    answer: v.string(),
+    days: v.union(v.literal(7), v.literal(30), v.literal(90)),
+    metricKeys: v.array(v.string()),
+    status: generationStatus,
+    attempt: v.number(),
+    createdAt: v.number(),
+    cutoff: v.number(),
+    evidence: v.array(assistantEvidence),
+    error: v.optional(v.string()),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_owner_request", ["organizationId", "userId", "requestId"]),
 
   botProfiles: defineTable({
     organizationId: v.id("organizations"),
