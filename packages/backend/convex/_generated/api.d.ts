@@ -18,13 +18,18 @@ import type * as inbox from "../inbox.js";
 import type * as knowledge from "../knowledge.js";
 import type * as knowledgeActions from "../knowledgeActions.js";
 import type * as lib_aiCost from "../lib/aiCost.js";
+import type * as lib_assistantContract from "../lib/assistantContract.js";
+import type * as lib_assistantRuntime from "../lib/assistantRuntime.js";
 import type * as lib_billing from "../lib/billing.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_defaults from "../lib/defaults.js";
 import type * as lib_guardrails from "../lib/guardrails.js";
 import type * as lib_knowledge from "../lib/knowledge.js";
 import type * as lib_observability from "../lib/observability.js";
+import type * as lib_overviewContract from "../lib/overviewContract.js";
 import type * as lib_overviewConversations from "../lib/overviewConversations.js";
+import type * as lib_overviewDemo from "../lib/overviewDemo.js";
+import type * as lib_workspaceAssistantTools from "../lib/workspaceAssistantTools.js";
 import type * as media from "../media.js";
 import type * as mediaAction from "../mediaAction.js";
 import type * as notificationAction from "../notificationAction.js";
@@ -41,6 +46,8 @@ import type * as users from "../users.js";
 import type * as whatsapp from "../whatsapp.js";
 import type * as whatsappAction from "../whatsappAction.js";
 import type * as whatsappWebhookEvents from "../whatsappWebhookEvents.js";
+import type * as workspaceAssistant from "../workspaceAssistant.js";
+import type * as workspaceAssistantAction from "../workspaceAssistantAction.js";
 
 import type {
   ApiFromModules,
@@ -59,13 +66,18 @@ declare const fullApi: ApiFromModules<{
   knowledge: typeof knowledge;
   knowledgeActions: typeof knowledgeActions;
   "lib/aiCost": typeof lib_aiCost;
+  "lib/assistantContract": typeof lib_assistantContract;
+  "lib/assistantRuntime": typeof lib_assistantRuntime;
   "lib/billing": typeof lib_billing;
   "lib/crypto": typeof lib_crypto;
   "lib/defaults": typeof lib_defaults;
   "lib/guardrails": typeof lib_guardrails;
   "lib/knowledge": typeof lib_knowledge;
   "lib/observability": typeof lib_observability;
+  "lib/overviewContract": typeof lib_overviewContract;
   "lib/overviewConversations": typeof lib_overviewConversations;
+  "lib/overviewDemo": typeof lib_overviewDemo;
+  "lib/workspaceAssistantTools": typeof lib_workspaceAssistantTools;
   media: typeof media;
   mediaAction: typeof mediaAction;
   notificationAction: typeof notificationAction;
@@ -82,6 +94,8 @@ declare const fullApi: ApiFromModules<{
   whatsapp: typeof whatsapp;
   whatsappAction: typeof whatsappAction;
   whatsappWebhookEvents: typeof whatsappWebhookEvents;
+  workspaceAssistant: typeof workspaceAssistant;
+  workspaceAssistantAction: typeof workspaceAssistantAction;
 }>;
 
 /**

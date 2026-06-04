@@ -146,29 +146,19 @@ function buildPrompt(
     .join("\n\n");
 }
 
-export async function generateWithPrimaryModel(
-  input: GenerateWithPrimaryModelInput,
-) {
-  const providerType = input.providerType ?? "google";
-  let model: Parameters<typeof generateText>[0]["model"];
-
+export function getWorkspaceLanguageModel({
+  providerType = "google", endpointUrl, providerApiKey, selectedModel,
+}: Pick<GenerateWithPrimaryModelInput, "providerType" | "endpointUrl" | "providerApiKey" | "selectedModel">): Parameters<typeof generateText>[0]["model"] {
   if (providerType === "digitalocean_reference") {
-    let baseURL = input.endpointUrl || undefined;
-    if (baseURL) {
-      baseURL = baseURL.replace(/\/(?:chat\/completions|responses)\/?$/, "");
-    }
-    const openai = createOpenAI({
-      baseURL,
-      apiKey: input.providerApiKey,
-    });
-    model = openai.chat(input.selectedModel);
-  } else {
-    const google = createGoogleGenerativeAI({
-      apiKey: input.providerApiKey,
-    });
-    model = google(input.selectedModel);
+    const baseURL = endpointUrl?.replace(/\/(?:chat\/completions|responses)\/?$/, "") || undefined;
+    return createOpenAI({ baseURL, apiKey: providerApiKey }).chat(selectedModel);
   }
+  return createGoogleGenerativeAI({ apiKey: providerApiKey })(selectedModel);
+}
 
+export async function generateWithPrimaryModel(input: GenerateWithPrimaryModelInput) {
+  const providerType = input.providerType ?? "google";
+  const model = getWorkspaceLanguageModel(input);
   const startedAt = Date.now();
   const result = await generateText({
     model,

@@ -6,7 +6,9 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    "./convex/_generated/api": "./convex/_generated/api.js"
+    "./convex/_generated/api": "./convex/_generated/api.js",
+    "./overview": "./convex/lib/overviewContract.ts",
+    "./overview-demo": "./convex/lib/overviewDemo.ts"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",

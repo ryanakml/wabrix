@@ -3,6 +3,8 @@ import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, query, type QueryCtx } from "./_generated/server.js";
 import { requireOrgContext } from "./rbac.js";
 import { firstCustomerMessage, hasSentReply, sentStates } from "./lib/overviewConversations.js";
+import { DAY_MS as DAY, type MetricRow as Row, type Period, type Snapshot } from "./lib/overviewContract.js";
+import { OVERVIEW_PREVIEW_END } from "./lib/overviewDemo.js";
 import { requireLocalOverviewPreview } from "./dashboard.js";
 
 export const overviewPeriod = v.union(v.literal(7), v.literal(30), v.literal(90));
@@ -13,22 +15,9 @@ export const overviewMetricName = v.union(
   v.literal("cost"), v.literal("webhookEvents"), v.literal("contacts"), v.literal("delivery"),
   v.literal("webhookLatency"),
 );
-type MetricName = typeof overviewMetricName.type;
-type Row = { label: string; value: number; unit?: "count" | "percent" | "ms" | "usd" };
-type Metric = {
-  value: number;
-  previous?: number;
-  numerator?: number;
-  denominator?: number;
-  secondary?: number;
-  primaryLabel?: string;
-  rows?: Row[];
-  series?: Array<{ at: number; value: number | null }>;
-};
-type Range = { from: number; to: number; previousFrom: number; days: number };
-type Metrics = Partial<Record<MetricName, Metric>>;
+type Metrics = Snapshot["metrics"];
+type Range = { from: number; to: number; previousFrom: number; days: number; includeRecords: boolean };
 
-const DAY = 86_400_000;
 const READ_LIMIT = 600;
 const OPEN_CHAT_LIMIT = 100;
 
@@ -110,6 +99,9 @@ async function inboundMetric(ctx: QueryCtx, org: Id<"organizations">, range: Ran
       .slice(0, 5)
       .map(([label, value]) => ({ label: label === "ZZ" ? "Unknown" : label, value })) : undefined,
     series: bucketSeries(range, relevant.map((day) => ({ at: day.dayStart, value: day.count }))),
+    ...(range.includeRecords ? { records: relevant.slice(-8).map((day) => ({
+      at: day.dayStart, value: day.count, label: "Daily inbound message count",
+    })) } : {}),
   };
 }
 
@@ -178,12 +170,18 @@ async function webhookMetrics(ctx: QueryCtx, org: Id<"organizations">, range: Ra
         { label: "Pending or ignored", value: periods.current.length - completed.length },
       ],
       series: bucketSeries(range, completed.map((event) => ({ at: event.receivedAt, value: 1 }))),
+      ...(range.includeRecords ? { records: periods.current.slice(-8).map((event) => ({
+        at: event.receivedAt, label: event.processingStatus,
+      })) } : {}),
     },
     webhookLatency: completeTiming ? {
       value: latency,
       previous: previousTiming.length === previousProcessed.length ? p95(previousTiming.map((point) => point.value)) ?? undefined : undefined,
       rows: [{ label: "Timed events", value: currentTiming.length }],
       series: bucketSeries(range, currentTiming, p95),
+      ...(range.includeRecords ? { records: currentTiming.slice(-8).map(({ at, value }) => ({
+        at, value, label: "Webhook processing time (ms)",
+      })) } : {}),
     } : undefined,
   };
 }
@@ -210,7 +208,7 @@ async function supportMetrics(ctx: QueryCtx, org: Id<"organizations">, range: Ra
     ctx.db.query("conversations").withIndex("by_organizationId_and_firstReplySentAt", (q) =>
       q.eq("organizationId", org).gte("firstReplySentAt", range.previousFrom).lt("firstReplySentAt", range.to)).take(READ_LIMIT + 1),
   ]);
-  const metrics: Metrics = {};
+  const metrics: Snapshot["metrics"] = {};
   if (completed.length <= READ_LIMIT) {
     const cohorts = split(completed, range, (doc) => doc.overviewCompletedAt ?? 0);
     const reviewed = (rows: typeof completed) => rows.length > 0 && rows.every((doc) => doc.overviewResolution !== undefined);
@@ -232,6 +230,8 @@ async function supportMetrics(ctx: QueryCtx, org: Id<"organizations">, range: Ra
         { label: "Excluded", value: cohorts.current.length - denominator },
       ];
       metrics.resolution.rows = rows;
+      if (range.includeRecords) metrics.resolution.records = cohorts.current.filter((doc) => doc.overviewResolution !== "excluded")
+        .slice(-8).map((doc) => ({ at: doc.overviewCompletedAt!, label: doc.overviewResolution! }));
       metrics.resolved = { value: numerator, denominator, previous, rows };
     }
   }
@@ -294,7 +294,7 @@ async function automationMetrics(ctx: QueryCtx, org: Id<"organizations">, range:
     ctx.db.query("overviewKnowledgeReviews").withIndex("by_organizationId_and_messageAt", (q) =>
       q.eq("organizationId", org).gte("messageAt", range.previousFrom).lt("messageAt", range.to)).take(READ_LIMIT + 1),
   ]);
-  const metrics: Metrics = {};
+  const metrics: Snapshot["metrics"] = {};
   if (replies.length <= READ_LIMIT) {
     const cohorts = split(replies, range, (reply) => reply.createdAt);
     const timed = (rows: typeof replies) => rows.flatMap((reply) => reply.overviewAiReply
@@ -338,7 +338,12 @@ async function automationMetrics(ctx: QueryCtx, org: Id<"organizations">, range:
     const knowledge = knowledgeReviews(periods.current);
     if (grounded.length) {
       const numerator = grounded.filter((row) => row.groundednessPassed === true).length;
-      metrics.groundedness = { value: numerator / grounded.length * 100, numerator, denominator: grounded.length };
+      metrics.groundedness = {
+        value: numerator / grounded.length * 100, numerator, denominator: grounded.length,
+        ...(range.includeRecords ? { records: grounded.slice(-8).map((review) => ({
+          at: review.messageAt, label: review.groundednessPassed ? "Passed" : "Failed",
+        })) } : {}),
+      };
     }
     if (knowledge.length) {
       const topics = new Map<string, number>();
@@ -346,7 +351,12 @@ async function automationMetrics(ctx: QueryCtx, org: Id<"organizations">, range:
       for (const { gapTopic } of gaps) {
         if (gapTopic) topics.set(gapTopic, (topics.get(gapTopic) ?? 0) + 1);
       }
-      metrics.gapRate = { value: gaps.length / knowledge.length * 100, numerator: gaps.length, denominator: knowledge.length };
+      metrics.gapRate = {
+        value: gaps.length / knowledge.length * 100, numerator: gaps.length, denominator: knowledge.length,
+        ...(range.includeRecords ? { records: knowledge.slice(-8).map((review) => ({
+          at: review.messageAt, label: review.knowledgeOutcome!,
+        })) } : {}),
+      };
       metrics.gaps = { value: gaps.length, rows: rankedRows(topics, 10) };
     }
   }
@@ -375,13 +385,14 @@ async function operatingCost(ctx: QueryCtx, org: Id<"organizations">, range: Ran
 export async function readOverviewMetrics(
   ctx: QueryCtx,
   org: Id<"organizations">,
-  days: 7 | 30 | 90,
+  days: Period,
   now: number,
   preview = false,
-) {
+  includeRecords = false,
+): Promise<Snapshot> {
   const to = Math.floor(now / DAY) * DAY;
   const from = to - days * DAY;
-  const range = { from, to, previousFrom: from - days * DAY, days };
+  const range = { from, to, previousFrom: from - days * DAY, days, includeRecords };
   const [inbound, contacts, voice, jobs, attention, webhooks, support, automation, cost] = await Promise.all([
     inboundMetric(ctx, org, range, !preview),
     ctx.db.query("whatsappContacts").withIndex("by_organizationId_and_createdAt", (q) =>
@@ -396,7 +407,7 @@ export async function readOverviewMetrics(
     automationMetrics(ctx, org, range),
     operatingCost(ctx, org, range),
   ]);
-  const metrics: Metrics = { inbound, ...webhooks, ...support, ...automation };
+  const metrics: Snapshot["metrics"] = { inbound, ...webhooks, ...support, ...automation };
   if (cost) metrics.cost = {
     ...cost,
     secondary: support.resolved?.value ? cost.value / support.resolved.value : undefined,
@@ -463,14 +474,16 @@ export const get = query({
   },
 });
 
+export async function readSeededOverview(ctx: QueryCtx, days: Period, includeRecords = false) {
+  requireLocalOverviewPreview();
+  const org = await ctx.db.query("organizations")
+    .withIndex("by_clerk_org_id", (q) => q.eq("clerkOrgId", "flowdesk-overview-local-preview")).unique();
+  return org ? readOverviewMetrics(ctx, org._id, days, OVERVIEW_PREVIEW_END, true, includeRecords) : null;
+}
+
 export const getPreview = query({
   args: { days: overviewPeriod },
-  handler: async (ctx, { days }) => {
-    requireLocalOverviewPreview();
-    const org = await ctx.db.query("organizations")
-      .withIndex("by_clerk_org_id", (q) => q.eq("clerkOrgId", "flowdesk-overview-local-preview")).unique();
-    return org ? readOverviewMetrics(ctx, org._id, days, Date.UTC(2026, 10, 24), true) : null;
-  },
+  handler: async (ctx, { days }) => readSeededOverview(ctx, days),
 });
 
 function presentAnalysis({ _id, question, answer, from, to, createdAt }: Doc<"overviewAnalysisSessions">) {
