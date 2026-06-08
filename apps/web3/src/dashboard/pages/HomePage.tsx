@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { FunctionReturnType } from 'convex/server';
-import { ConvexError } from 'convex/values';
 import type { api } from '@wabrix/backend/convex/_generated/api';
 import { motion } from 'motion/react';
+import { useWorkspaceAssistant } from '../assistant/WorkspaceAssistant';
 import { useMotionPreference } from '../../preferences/motionPreference';
 import { Calendar, ChevronDown, HelpCircle, MessageSquare, RotateCcw, Sparkles, Users, X } from 'lucide-react';
 import { SteepComposer } from '../components/common/SteepComposer';
@@ -12,13 +12,14 @@ import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { MetricDetail, NeedsAttention, OverviewBento, type MetricSelection } from '../overview/OverviewBento';
 import { demoSnapshot } from '../overview/demo';
 import {
-  DAY_MS, DEFINITIONS, PERIODS, emptySnapshot, metricValue, metricSubtitle, periodLabel,
-  type AnalysisSession, type MetricKey, type Period, type Snapshot,
+  DAY_MS, DEFINITIONS, PERIODS, emptySnapshot,
+  type MetricKey, type Period, type Snapshot,
 } from '../overview/metrics';
 
 export type RecentConversation = FunctionReturnType<typeof api.dashboard.getOverviewRecentMessagesState>['recentMessages'][number];
 
 export interface HomePageProps {
+  hasData: boolean;
   days: Period;
   onPeriodChange: (days: Period) => void;
   snapshot?: Snapshot;
@@ -28,10 +29,9 @@ export interface HomePageProps {
   recentChats?: RecentConversation[];
   recentChatsLoading?: boolean;
   onOpenRecentChat?: (chat: RecentConversation) => void;
-  analysisHistory?: AnalysisSession[];
-  analyze?: (question: string, keys: MetricKey[]) => Promise<AnalysisSession>;
   onConnectDataSource: () => void;
   onTryDemoData: () => void;
+  onResetDemo: () => void;
   onInviteTeammate: () => void;
   onToggleSidebar?: () => void;
   isSidebarOpen?: boolean;
@@ -45,11 +45,6 @@ export interface HomePageProps {
 
 const EASE_STEEP = [0.22, 1, 0.36, 1] as const;
 const PERIOD_OPTIONS = PERIODS.map((days) => ({ id: String(days), label: `Last ${days} days` }));
-const ANALYSIS_ERRORS: Readonly<Record<string, string>> = {
-  OVERVIEW_QUESTION_INVALID: 'Enter a question between 1 and 2,000 characters.',
-  OVERVIEW_AI_PROVIDER_REQUIRED: 'Configure an active AI provider in Bot Studio to analyze workspace metrics.',
-  OVERVIEW_AI_USAGE_LIMIT: 'This workspace has reached its AI usage limit.',
-};
 const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' });
 const snapshotDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 function activityAge(createdAt: number, now: number) {
@@ -60,87 +55,38 @@ function activityAge(createdAt: number, now: number) {
   return relativeTime.format(-Math.floor(minutes / 1440), 'day');
 }
 
-function demoAnswer(question: string, keys: MetricKey[], snapshot: Snapshot): string {
-  const matched = (Object.keys(DEFINITIONS) as MetricKey[]).filter((key) =>
-    question.toLowerCase().includes(DEFINITIONS[key][0].toLowerCase()),
-  );
-  const selected = keys.length ? keys : matched.length ? matched : ['inbound', 'resolution', 'handoffs'] as const;
-  return selected.map((key) => {
-    const entry = snapshot.metrics[key];
-    const label = DEFINITIONS[key][0];
-    if (!entry) return `${label} · Not enough data`;
-    if (key === 'attention' || key === 'gaps') {
-      const matchingRows = entry.rows?.filter((row) => question.toLowerCase().includes(row.label.toLowerCase()));
-      const rows = matchingRows?.length ? matchingRows : entry.rows ?? [];
-      return [label, ...rows.map(({ label, value }) => `${label} · ${value}`)].join('\n');
-    }
-    return [label, metricValue(key, entry.value, true), metricSubtitle(key, entry)].filter(Boolean).join(' · ');
-  }).join('\n\n');
-}
-
 export function HomePage({
-  days, onPeriodChange, snapshot, dataMode = 'live', greetingName, overviewControls, recentChats = [], recentChatsLoading, onOpenRecentChat, analysisHistory, analyze,
-  onConnectDataSource, onTryDemoData, onInviteTeammate, isSidebarOpen = true, onToggleSidebar, onOpenMobileNav,
+  hasData, days, onPeriodChange, snapshot, dataMode = 'live', greetingName, overviewControls, recentChats = [], recentChatsLoading, onOpenRecentChat,
+  onConnectDataSource, onTryDemoData, onResetDemo, onInviteTeammate, isSidebarOpen = true, onToggleSidebar, onOpenMobileNav,
   workspaceInitial, workspaceName, onOpenWorkspace, onOpenSearch, onNavigateToKnowledge,
 }: HomePageProps) {
+  const assistant = useWorkspaceAssistant();
   const { reducedMotion } = useMotionPreference();
-  const [hasData, setHasData] = useState(true);
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const [showDemo, setShowDemo] = useState(false);
   const [askQuery, setAskQuery] = useState('');
   const [selection, setSelection] = useState<MetricSelection | null>(null);
   const [showMetricPicker, setShowMetricPicker] = useState(false);
   const [metricMentions, setMetricMentions] = useState<MetricKey[]>([]);
-  const [demoChats, setDemoChats] = useState<AnalysisSession[]>([]);
-  const [activeChat, setActiveChat] = useState<AnalysisSession | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [analysisError, setAnalysisError] = useState('');
   const inputRegion = useRef<HTMLDivElement>(null);
 
-  const isDemo = showDemo || dataMode === 'demo';
+  const isDemo = dataMode === 'demo';
   const demo = useMemo(() => demoSnapshot(days), [days]);
   const view = isDemo ? demo : snapshot ?? emptySnapshot(days, clock);
   const snapshotCutoff = isDemo || (dataMode === 'seeded' && snapshot) ? view.to - DAY_MS : undefined;
-  const savedAnalyses = isDemo ? demoChats : analysisHistory ?? [];
-  const otherAnalyses = savedAnalyses.filter((chat) => chat.id !== activeChat?.id);
   const open = (keys: MetricKey[], title: string = DEFINITIONS[keys[0]][0], rowLabel?: string) => setSelection({ keys, title, rowLabel });
-  const handleActivateDemo = () => {
-    setShowDemo(true);
-    setHasData(true);
-    onTryDemoData();
-  };
-  const handleResetToEmpty = () => {
-    setShowDemo(false);
-    setHasData(false);
-  };
-
   async function runAnalysis(question: string, keys: MetricKey[] = []) {
     if (!question.trim() || submitting) return;
-    setAnalysisError('');
-    if (!isDemo && !analyze) {
-      setAnalysisError('Connect a workspace to analyze its metrics.');
-      return;
-    }
     setSubmitting(true);
     try {
-      const chat = isDemo ? {
-        id: crypto.randomUUID(), question: question.trim(), answer: demoAnswer(question.trim(), keys, view),
-        createdAt: Date.now(), from: view.from, to: view.to,
-      } : await analyze!(question.trim(), keys);
-      if (isDemo) setDemoChats((chats) => [chat, ...chats].slice(0, 5));
-      setAskQuery('');
-      setMetricMentions([]);
-      setActiveChat(chat);
-    } catch (error) {
-      const code = error instanceof ConvexError && typeof error.data === 'string' ? error.data : undefined;
-      setAnalysisError(
-        code && Object.hasOwn(ANALYSIS_ERRORS, code) ? ANALYSIS_ERRORS[code]
-          : 'Analysis could not be completed. Try again.',
-      );
+      if (await assistant.send(question, { newSession: true, days, keys })) {
+        setAskQuery('');
+        setMetricMentions([]);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -174,12 +120,12 @@ export function HomePage({
               )}
             />
             <button type="button" data-testid="home-toggle-empty" aria-label="Switch back to onboarding empty state"
-              title="Empty state" onClick={handleResetToEmpty}
+              title="Empty state" onClick={onResetDemo}
               className="min-h-[36px] md:min-h-0 flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer">
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Empty state</span>
             </button>
-          </> : <button type="button" onClick={handleActivateDemo} className="flex min-h-[38px] gap-1.5 items-center px-2 text-[12px] rounded-md hover:bg-[var(--app-header-hover)] cursor-pointer">
+          </> : <button type="button" onClick={onTryDemoData} className="flex min-h-[38px] gap-1.5 items-center px-2 text-[12px] rounded-md hover:bg-[var(--app-header-hover)] cursor-pointer">
             <Sparkles size={15} aria-hidden="true" /> Try demo data
           </button>}
         </>}
@@ -224,7 +170,7 @@ export function HomePage({
               </button>
               <button
                 type="button"
-                onClick={handleActivateDemo}
+                onClick={onTryDemoData}
                 className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] hover:border-[var(--edge-control-hover)] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-2"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
@@ -306,7 +252,7 @@ export function HomePage({
                     onAttachDoc={onNavigateToKnowledge} onMentionMetric={() => setShowMetricPicker(true)}
                     timePeriod={String(days)} timeOptions={PERIOD_OPTIONS} onTimeChange={handlePeriodChange}
                     isSubmitting={submitting} className="min-h-[96px]" />
-                  {analysisError && <p role="status" className="mt-2 text-[12px] text-[var(--fg-secondary)]">{analysisError}</p>}
+
                 </div>
                 <div className="relative lg:col-span-4 pt-1">
                   <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent chats</h3>
@@ -357,25 +303,6 @@ export function HomePage({
             </button>
           ))}
         </div>
-      </ResponsiveSheet>
-      <ResponsiveSheet variant="drawer" isOpen={activeChat !== null} onClose={() => setActiveChat(null)} ariaLabel="AI analysis">
-        {activeChat && <div className="p-5 space-y-4 overflow-y-auto">
-          <div className="flex justify-between gap-3">
-            <h2 className="font-semibold">{activeChat.question}</h2>
-            <button type="button" aria-label="Close analysis" onClick={() => setActiveChat(null)} className="p-2 -m-2 rounded-md hover:bg-[var(--app-header-hover)]"><X size={18} /></button>
-          </div>
-          <p className="text-[12px] text-[var(--fg-secondary)]">{periodLabel(activeChat.from, activeChat.to)}{isDemo ? ' · Demo data' : ''}</p>
-          <p className="whitespace-pre-wrap text-[13px] leading-relaxed">{activeChat.answer}</p>
-          {otherAnalyses.length > 0 && (
-            <details className="border-t border-[var(--edge-control-subtle)] pt-3 text-[12px]">
-              <summary className="cursor-pointer text-[var(--fg-muted)]">Recent analyses</summary>
-              {otherAnalyses.map((chat) => (
-                <button type="button" key={chat.id} onClick={() => setActiveChat(chat)}
-                  className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-[var(--app-recent-hover)]">{chat.question}</button>
-              ))}
-            </details>
-          )}
-        </div>}
       </ResponsiveSheet>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   X,
@@ -14,18 +14,11 @@ import {
   Trash2,
   MessageSquare,
 } from 'lucide-react';
-import type {
-  AIChatSession,
-  AIChatCategory,
-  AIChatTurn,
-} from '../state/aiChatStore';
-import {
-  INITIAL_SESSIONS,
-  CATEGORY_CONFIG,
-} from '../state/aiChatStore';
+import { useWorkspaceAssistant } from '../assistant/WorkspaceAssistant';
+import { PERIODS, periodLabel, type Period } from '../overview/metrics';
 import { SteepComposer } from './common/SteepComposer';
 import { ResponsiveSheet } from './common/ResponsiveSheet';
-import { useHorizontalResize } from '../hooks/useHorizontalResize';
+import type { useHorizontalResize } from '../hooks/useHorizontalResize';
 import { useViewport } from '../hooks/useViewport';
 
 interface AskTriggerButtonProps {
@@ -91,203 +84,38 @@ export const AskAnythingTrigger: React.FC<AskTriggerButtonProps> = ({ onClick, t
 export interface AskAnythingIslandProps {
   isOpen: boolean;
   onClose: () => void;
-  onExpandToFullStudio?: () => void;
-  contextSubject?: string;
-  initialSessionId?: string | null;
+  resize: ReturnType<typeof useHorizontalResize>;
 }
 
-/**
- * Steep Separate Right Floating AI Island with Full Conversation History Management.
- * Renders as a docked resizable split island on desktop (>=1024px) and an accessible
- * slide-over drawer on mobile/tablet (<1024px) while preserving all session/draft state.
- */
-export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
-  isOpen,
-  onClose,
-  contextSubject,
-  initialSessionId,
-}) => {
+const timeOptions = PERIODS.map((days) => ({ id: String(days), label: `Last ${days} days` }));
+const starterPrompts = [
+  'Show inbound chat volume by market',
+  'Where did AI resolution grow in this period?',
+  'How to configure WABA Webhook HMAC SHA-256?',
+  'Draft a warm retail greeting prompt',
+];
+const dateFormat = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
+const updatedLabel = (updatedAt: number) => Date.now() - updatedAt < 60_000 ? 'Just now' : dateFormat.format(updatedAt);
+
+export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({ isOpen, onClose, resize }) => {
+  const assistant = useWorkspaceAssistant();
+  const { activeId, session, turns, input, setInput, historyOpen: isHistoryDrawerOpen, setHistoryOpen: setIsHistoryDrawerOpen,
+    search: historySearch, setSearch: setHistorySearch, category: selectedCategory, setCategory: setSelectedCategory } = assistant;
   const { isDesktop } = useViewport();
-  const [sessions, setSessions] = useState<AIChatSession[]>(INITIAL_SESSIONS);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(
-    initialSessionId ?? 'session-analytics-1'
-  );
-  const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
-  const [historySearch, setHistorySearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<AIChatCategory>('all');
-  const [input, setInput] = useState('');
-  const [timePeriod, setTimePeriod] = useState('this_month');
-  const { width: panelWidth, isResizing, startResize } = useHorizontalResize({
-    initialWidth: 360,
-    minWidth: 320,
-    maxWidth: 640,
-    maxRatio: 0.52,
-  });
-  const [openReasoning, setOpenReasoning] = useState<Record<string, boolean>>({
-    'turn-a1': true,
-    'turn-s1': true,
-  });
+  const { width: panelWidth, isResizing, startResize } = resize;
+  const [openEvidence, setOpenEvidence] = useState<Record<string, boolean>>({});
+  const transcript = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const lastTurn = turns.at(-1);
+  const filteredSessions = selectedCategory === 'inbox_copilot' || selectedCategory === 'bot_studio' ? [] : assistant.sessions;
+  useLayoutEffect(() => { pinned.current = true; }, [activeId, isOpen]);
+  useLayoutEffect(() => {
+    const element = transcript.current;
+    if (isOpen && pinned.current && element) element.scrollTop = element.scrollHeight;
+  }, [activeId, isOpen, lastTurn?.id, lastTurn?.answer, lastTurn?.status]);
 
-  const activeSession = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) || null,
-    [sessions, activeSessionId]
-  );
-
-  const filteredSessions = useMemo(() => {
-    return sessions.filter((s) => {
-      if (selectedCategory !== 'all' && s.category !== selectedCategory) {
-        return false;
-      }
-      if (
-        historySearch &&
-        !s.title.toLowerCase().includes(historySearch.toLowerCase()) &&
-        !s.snippet.toLowerCase().includes(historySearch.toLowerCase())
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [sessions, selectedCategory, historySearch]);
-
-  const starterPrompts = contextSubject
-    ? [
-        `Summarize ${contextSubject}'s conversation`,
-        `Draft grounded reply from store SOP`,
-        `Are we within the 24h Meta reply window?`,
-      ]
-    : [
-        'Show inbound chat volume by market',
-        'Where did AI resolution grow this month?',
-        'How to configure WABA Webhook HMAC SHA-256?',
-        'Draft a warm retail greeting prompt',
-      ];
-
-  const handleStartNewChat = () => {
-    setActiveSessionId(null);
-    setIsHistoryDrawerOpen(false);
-  };
-
-  const handleSelectSession = (id: string) => {
-    setActiveSessionId(id);
-    setIsHistoryDrawerOpen(false);
-  };
-
-  const handleDeleteSession = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setSessions((prev) => prev.filter((s) => s.id !== id));
-    if (activeSessionId === id) {
-      setActiveSessionId(null);
-    }
-  };
-
-  const sendPrompt = (q: string) => {
-    if (!q.trim()) return;
-    const lower = q.toLowerCase();
-
-    let category: 'inbox_copilot' | 'analytics' | 'guidance' | 'bot_studio' =
-      'guidance';
-    let categoryLabel = 'How-To Guide';
-    let title = q.slice(0, 38) + (q.length > 38 ? '...' : '');
-
-    if (
-      lower.includes('volume') ||
-      lower.includes('sla') ||
-      lower.includes('resolution') ||
-      lower.includes('growth') ||
-      lower.includes('rate') ||
-      lower.includes('metric') ||
-      lower.includes('target')
-    ) {
-      category = 'analytics';
-      categoryLabel = 'Analytics';
-    } else if (
-      lower.includes('summarize') ||
-      lower.includes('sop') ||
-      lower.includes('sarah') ||
-      lower.includes('nailan') ||
-      lower.includes('customer') ||
-      lower.includes('reply') ||
-      lower.includes('order') ||
-      contextSubject
-    ) {
-      category = 'inbox_copilot';
-      categoryLabel = 'Support Copilot';
-    } else if (
-      lower.includes('prompt') ||
-      lower.includes('persona') ||
-      lower.includes('guardrail') ||
-      lower.includes('tone') ||
-      lower.includes('debounce')
-    ) {
-      category = 'bot_studio';
-      categoryLabel = 'Bot Studio';
-    }
-
-    const newTurn: AIChatTurn = {
-      id: `turn-${Date.now()}`,
-      question: q,
-      reasoning:
-        category === 'analytics'
-          ? 'Querying workspace telemetry, Meta webhook ingress events, and monthly SLA deflection models.'
-          : category === 'inbox_copilot'
-          ? `Inspecting indexed vector chunks in store-sop-2026.pdf and active 24h Meta session context for ${
-              contextSubject || 'customer'
-            }.`
-          : category === 'bot_studio'
-          ? 'Evaluating tone mirroring guidelines, burst debouncer, and prompt injection shield rules.'
-          : 'Querying Foyer platform documentation, Meta Cloud API v23.0 specs, and administrator guides.',
-      answer:
-        category === 'analytics'
-          ? 'Inbound WhatsApp volume reached 14.8K messages (+18.4% MoM) with 86.4% autonomous AI resolution and 1.8s median first-response time. Zero SLA breaches detected in the last 7 days.'
-          : category === 'inbox_copilot'
-          ? `Berdasarkan SOP dan katalog resmi: Pesanan sebelum pukul 14:00 WIB langsung diproses dan dikirim di hari yang sama via J&T Express. Garansi retur gratis berlaku 7 hari.`
-          : category === 'bot_studio'
-          ? 'Sistem prompt diperbarui dengan parameter debounce 3.5s, natural Indonesian tone, dan threshold anti-injection 0.92.'
-          : 'Untuk mengaktifkan HMAC verification: Buka WABA Gateway > Targets, salin Webhook Secret, dan validasi header X-Hub-Signature-256 pada payload ingress.',
-      source:
-        category === 'inbox_copilot'
-          ? 'store-sop-2026.pdf · §2.1'
-          : category === 'analytics'
-          ? 'WABA Operations · Overview'
-          : 'Foyer Documentation',
-      time: 'Just now',
-    };
-
-    setOpenReasoning((prev) => ({ ...prev, [newTurn.id]: true }));
-    setInput('');
-
-    if (!activeSessionId) {
-      const newSession: AIChatSession = {
-        id: `session-${Date.now()}`,
-        title,
-        category,
-        categoryLabel,
-        snippet: newTurn.answer.slice(0, 85) + '...',
-        updatedAt: 'Just now',
-        contextPage: contextSubject || 'Workspace',
-        turns: [newTurn],
-      };
-      setSessions((prev) => [newSession, ...prev]);
-      setActiveSessionId(newSession.id);
-    } else {
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === activeSessionId
-            ? {
-                ...s,
-                snippet: newTurn.answer.slice(0, 85) + '...',
-                updatedAt: 'Just now',
-                turns: [...s.turns, newTurn],
-              }
-            : s
-        )
-      );
-    }
-  };
-
-  const handleSubmit = (e?: React.FormEvent) => {
-    e?.preventDefault();
-    sendPrompt(input);
+  const sendPrompt = async (question: string) => {
+    if (await assistant.send(question)) setInput('');
   };
 
   const panelInner = (
@@ -297,7 +125,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
-            onClick={() => setIsHistoryDrawerOpen((prev) => !prev)}
+            onClick={() => setIsHistoryDrawerOpen(!isHistoryDrawerOpen)}
             className={`flex items-center gap-2 text-[13px] lg:text-[12.5px] font-medium transition-colors cursor-pointer px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5 rounded-lg border max-w-[220px] truncate ${
               isHistoryDrawerOpen
                 ? 'bg-[var(--app-table-hover)] border-[var(--edge-session-toggle)] text-[var(--fg-primary)]'
@@ -307,7 +135,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
           >
             <MessageSquare className="w-3.5 h-3.5 text-[var(--fg-muted)] shrink-0" />
             <span className="truncate">
-              {activeSession ? activeSession.title : 'New AI chat'}
+              {session?.title ?? 'New AI chat'}
             </span>
             <ChevronsUpDown className="w-3 h-3 text-[var(--fg-muted-alt)] shrink-0 ml-0.5" />
           </button>
@@ -317,7 +145,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
         <div className="flex items-center gap-0.5 text-[var(--fg-muted)] shrink-0">
           <button
             type="button"
-            onClick={handleStartNewChat}
+            onClick={() => void assistant.newChat()}
             className="min-w-[40px] min-h-[40px] lg:min-w-0 lg:min-h-0 lg:p-1.5 flex items-center justify-center rounded-md hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover-alt)] transition-colors cursor-pointer"
             title="Start new conversation"
             aria-label="Start new conversation"
@@ -326,7 +154,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setIsHistoryDrawerOpen((prev) => !prev)}
+            onClick={() => setIsHistoryDrawerOpen(!isHistoryDrawerOpen)}
             className={`min-w-[40px] min-h-[40px] lg:min-w-0 lg:min-h-0 lg:p-1.5 flex items-center justify-center rounded-md transition-colors cursor-pointer ${
               isHistoryDrawerOpen
                 ? 'text-[var(--fg-primary)] bg-[var(--app-table-hover)]'
@@ -370,7 +198,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
               </div>
               <button
                 type="button"
-                onClick={handleStartNewChat}
+                onClick={() => void assistant.newChat()}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 lg:px-2 lg:py-1 rounded-md text-[12px] lg:text-[11.5px] text-[var(--fg-icon)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-nav-tab-hover)] transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -433,17 +261,27 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-1">
-              {filteredSessions.length === 0 ? (
+              {assistant.historyLoading ? (
+                <div role="status" className="py-12 text-center text-[var(--fg-muted-alt)] text-[12px]">Loading chats…</div>
+              ) : filteredSessions.length === 0 ? (
                 <div className="py-12 text-center text-[var(--fg-muted-alt)] text-[12px]">
                   No chats found
                 </div>
               ) : (
                 filteredSessions.map((s) => {
-                  const isSelected = s.id === activeSessionId;
+                  const isSelected = s.id === activeId;
                   return (
                     <div
                       key={s.id}
-                      onClick={() => handleSelectSession(s.id)}
+                      onClick={() => assistant.selectChat(s.id)}
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                          event.preventDefault();
+                          assistant.selectChat(s.id);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
                       className={`px-3 py-2.5 rounded-xl transition-all cursor-pointer group relative ${
                         isSelected
                           ? 'bg-[var(--app-session-selected)] text-[var(--fg-primary)]'
@@ -456,11 +294,11 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="text-[11px] text-[var(--fg-count)] tabular-nums lg:group-hover:hidden">
-                            {s.updatedAt}
+                            {updatedLabel(s.updatedAt)}
                           </span>
                           <button
                             type="button"
-                            onClick={(e) => handleDeleteSession(s.id, e)}
+                            onClick={(event) => { event.stopPropagation(); void assistant.archive(s.id); }}
                             className="flex lg:hidden lg:group-hover:flex items-center justify-center w-7 h-7 lg:w-4 lg:h-4 rounded text-[var(--fg-muted)] hover:text-[#ef4444] transition-colors cursor-pointer"
                             title="Delete conversation"
                             aria-label={`Delete ${s.title}`}
@@ -477,13 +315,18 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
                   );
                 })
               )}
+              {filteredSessions.length > 0 && assistant.moreHistory && (
+                <button type="button" onClick={assistant.moreHistory} className="px-3 py-2 text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]">Load more chats</button>
+              )}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Center Content */}
-      {!activeSession || activeSession.turns.length === 0 ? (
+      {activeId && !session && turns.length === 0 ? (
+        <p role="status" className="p-4 flex-1 text-[12px] text-[var(--fg-muted)]">Loading conversation…</p>
+      ) : turns.length === 0 ? (
         <div className="flex-1 flex flex-col justify-center px-6 sm:px-9 overflow-y-auto scrollbar-thin">
           <div className="w-[116px] h-[116px] self-end mr-2 mb-2 pointer-events-none opacity-95">
             <img
@@ -497,7 +340,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
             How can I help?
           </h3>
           <p className="text-[12px] text-[var(--fg-muted)] mb-3">
-            Ask about WhatsApp analytics, store policies, or guidance.
+            Ask about WhatsApp analytics or workspace operations.
           </p>
 
           <div className="space-y-2">
@@ -505,7 +348,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
               <button
                 key={prompt}
                 type="button"
-                onClick={() => sendPrompt(prompt)}
+                onClick={() => void sendPrompt(prompt)}
                 className="w-full flex items-start gap-2.5 text-left py-1.5 md:py-0 text-[13px] md:text-[12px] text-[var(--fg-body-soft)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer group"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[var(--sparkle-accent)] shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
@@ -521,31 +364,29 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--app-session-pill)] border border-[var(--edge-session-pill)] text-[11px] font-medium text-[var(--fg-primary)] shrink-0">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    activeSession.category === 'analytics'
-                      ? 'bg-[#3b82f6]'
-                      : activeSession.category === 'inbox_copilot'
-                      ? 'bg-[#a855f7]'
-                      : activeSession.category === 'guidance'
-                      ? 'bg-[#10b981]'
-                      : 'bg-[#f59e0b]'
+                    session?.category === 'analytics' ? 'bg-[#3b82f6]' : 'bg-[#10b981]'
                   }`}
                 />
-                <span>{CATEGORY_CONFIG[activeSession.category].label}</span>
+                <span>{session?.category === 'analytics' ? 'Analytics' : 'How-To Guide'}</span>
               </span>
-              {activeSession.contextPage && (
-                <span className="truncate text-[var(--fg-muted-alt)]">
-                  · {activeSession.contextPage}
-                </span>
-              )}
+              <span className="truncate text-[var(--fg-muted-alt)]">· Workspace</span>
             </div>
             <span className="tabular-nums text-[var(--fg-faint-alt)] shrink-0 text-[10.5px]">
-              {activeSession.updatedAt}
+              {session ? updatedLabel(session.updatedAt) : 'Just now'}
             </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto scrollbar-thin px-4 py-4 space-y-5 overscroll-contain">
-            {activeSession.turns.map((t) => {
-              const isExp = openReasoning[t.id] ?? false;
+          <div ref={transcript} onScroll={(event) => {
+            const element = event.currentTarget;
+            pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 44;
+          }} aria-label="Assistant conversation" className="flex-1 overflow-y-auto scrollbar-thin px-4 py-4 space-y-5 overscroll-contain">
+            {assistant.moreTurns && (
+              <button type="button" onClick={assistant.moreTurns} className="text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]">Load earlier messages</button>
+            )}
+            {turns.map((t) => {
+              const isExp = openEvidence[t.id] ?? false;
+              const isGenerating = t.status === 'queued' || t.status === 'streaming';
+              const canRetry = (t.status === 'failed' || t.status === 'cancelled') && t.id === lastTurn?.id;
               return (
                 <div key={t.id} className="space-y-3.5 text-[13px] md:text-[12.5px]">
                   <div className="flex justify-end">
@@ -555,38 +396,43 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
                   </div>
 
                   <div className="space-y-2 leading-relaxed select-text">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenReasoning((prev) => ({
-                          ...prev,
-                          [t.id]: !isExp,
-                        }))
-                      }
-                      className="flex items-center gap-1 text-[11.5px] text-[var(--fg-muted-alt)] hover:text-[var(--fg-primary)] cursor-pointer py-1 md:py-0"
-                    >
-                      <span>Reasoning</span>
-                      {isExp ? (
-                        <ChevronDown className="w-3 h-3" />
-                      ) : (
-                        <ChevronRight className="w-3 h-3" />
-                      )}
-                    </button>
-
-                    {isExp && (
-                      <div className="pl-2.5 border-l border-[var(--edge-reasoning)] text-[11.5px] text-[var(--fg-muted)]">
-                        {t.reasoning}
-                      </div>
+                    {t.evidence.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          aria-expanded={isExp}
+                          onClick={() => setOpenEvidence((prev) => ({ ...prev, [t.id]: !isExp }))}
+                          className="flex items-center gap-1 text-[11.5px] text-[var(--fg-muted-alt)] hover:text-[var(--fg-primary)] cursor-pointer py-1 md:py-0"
+                        >
+                          <span>Sources</span>
+                          {isExp ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                        </button>
+                        {isExp && (
+                          <ul className="pl-2.5 border-l border-[var(--edge-reasoning)] text-[11.5px] text-[var(--fg-muted)]">
+                            {t.evidence.map((entry, index) => (
+                              <li key={index}>{entry.tool.replaceAll('_', ' ')} · {entry.from !== undefined && entry.to !== undefined
+                                ? periodLabel(entry.from, entry.to) : 'Requested range unavailable'}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
                     )}
-
-                    <p className="text-[var(--fg-body)] whitespace-pre-line">
-                      {t.answer}
-                    </p>
-
-                    {t.source && (
+                    {t.answer && <p data-testid="assistant-answer" className="text-[var(--fg-body)] whitespace-pre-wrap break-words">{t.answer}</p>}
+                    {isGenerating && <div className="flex items-center gap-2 text-[11.5px] text-[var(--fg-muted)]">
+                      <span role="status">{t.answer ? 'Writing response…' : 'Thinking…'}</span>
+                      {session?.activeTurnId === t.id && (
+                        <button type="button" onClick={() => void assistant.cancel(t.id)}
+                          className="rounded px-2 py-1 hover:bg-[var(--app-header-hover-alt)] hover:text-[var(--fg-primary)]">Stop</button>
+                      )}
+                    </div>}
+                    {t.error && <p role="status" className="text-[12px] text-[var(--fg-muted)]">{t.error}</p>}
+                    {t.status === 'cancelled' && <p role="status" className="text-[12px] text-[var(--fg-muted)]">Response stopped</p>}
+                    {canRetry && <button type="button" onClick={() => void assistant.retry(t.id)}
+                      className="rounded px-2 py-1 text-[11.5px] text-[var(--fg-primary)] hover:bg-[var(--app-header-hover-alt)]">Retry response</button>}
+                    {t.evidence.some((entry) => entry.from !== undefined) && (
                       <div className="inline-flex items-center gap-1 text-[11.5px] text-[var(--link-source)]">
                         <FileText className="w-3 h-3" />
-                        <span>{t.source}</span>
+                        <span>Workspace Overview</span>
                       </div>
                     )}
                   </div>
@@ -599,12 +445,15 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({
 
       {/* Bottom Composer */}
       <div className="p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] lg:pb-2.5 shrink-0 border-t border-[var(--edge-island-sep)] bg-[var(--app-canvas)]">
+        {assistant.error && <p role="alert" className="px-2 pb-2 text-[12px] text-[var(--fg-muted)]">{assistant.error}</p>}
         <SteepComposer
           value={input}
           onChange={setInput}
-          onSubmit={() => handleSubmit()}
-          timePeriod={timePeriod}
-          onTimeChange={setTimePeriod}
+          onSubmit={() => void sendPrompt(input)}
+          isSubmitting={assistant.waiting}
+          timePeriod={String(assistant.days)}
+          timeOptions={timeOptions}
+          onTimeChange={(days) => assistant.setDays(Number(days) as Period)}
           placeholder="Ask anything (analytics, SOP, guide, prompt)..."
         />
       </div>
