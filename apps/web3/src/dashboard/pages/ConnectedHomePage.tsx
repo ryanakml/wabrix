@@ -1,21 +1,10 @@
 import { Component, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useUser } from '@clerk/clerk-react';
-import { ConvexProvider, ConvexReactClient, useAction, useConvexAuth, useQuery } from 'convex/react';
-import { ConvexProviderWithClerk } from 'convex/react-clerk';
+import { useQuery } from 'convex/react';
 import { api } from '@wabrix/backend/convex/_generated/api';
 import { X } from 'lucide-react';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
-import type { Period } from '../overview/metrics';
+import type { DashboardWorkspace } from '../DashboardRoot';
 import { HomePage, type HomePageProps, type RecentConversation } from './HomePage';
-
-type HomeProps = Omit<HomePageProps, 'days' | 'onPeriodChange'>;
-
-const convexUrl = import.meta.env.VITE_CONVEX_URL?.trim();
-const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim();
-const liveClient = convexUrl && clerkKey ? new ConvexReactClient(convexUrl) : undefined;
-const previewUrl = import.meta.env.DEV ? import.meta.env.VITE_OVERVIEW_PREVIEW_URL?.trim() : undefined;
-const previewClient = previewUrl && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/.test(previewUrl)
-  ? new ConvexReactClient(previewUrl) : undefined;
 
 class OverviewQueryBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -42,14 +31,10 @@ const messageTime = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeri
 function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string }) {
   const [selectedChat, setSelectedChat] = useState<RecentConversation | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
-  const { isAuthenticated } = useConvexAuth();
-  const authArgs = isAuthenticated ? {} : 'skip';
-  const snapshot = useQuery(api.overviewMetrics.get, isAuthenticated ? { days: props.days } : 'skip');
-  const recent = useQuery(api.dashboard.getOverviewRecentMessagesState, authArgs);
-  const history = useQuery(api.overviewMetrics.getRecentAnalysis, authArgs);
-  const thread = useQuery(api.inbox.getInboxConversationThread, isAuthenticated && selectedChat
+  const snapshot = useQuery(api.overviewMetrics.get, { days: props.days });
+  const recent = useQuery(api.dashboard.getOverviewRecentMessagesState, {});
+  const thread = useQuery(api.inbox.getInboxConversationThread, selectedChat
     ? { conversationId: selectedChat.conversationId } : 'skip');
-  const analyze = useAction(api.overviewAnalysis.analyze);
   const conversation = thread?.clerkOrgId === orgId &&
     thread.conversation?.id === selectedChat?.conversationId ? thread.conversation : null;
   const conversationId = conversation?.id;
@@ -63,13 +48,11 @@ function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string 
   return <>
     <HomePage {...props}
       snapshot={snapshot?.clerkOrgId === orgId ? snapshot : undefined}
-      recentChats={isAuthenticated && recent?.clerkOrgId === orgId ? recent.recentMessages : undefined}
-      recentChatsLoading={isAuthenticated && recent === undefined}
+      recentChats={recent?.clerkOrgId === orgId ? recent.recentMessages : undefined}
+      recentChatsLoading={recent === undefined}
       onOpenRecentChat={setSelectedChat}
-      analysisHistory={isAuthenticated && history?.clerkOrgId === orgId ? history.chats : undefined}
-      analyze={isAuthenticated ? (question, keys) => analyze({ question, keys, days: props.days }) : undefined}
     />
-    {isAuthenticated && <ResponsiveSheet variant="drawer" isOpen={selectedChat !== null} onClose={closeChat}
+    <ResponsiveSheet variant="drawer" isOpen={selectedChat !== null} onClose={closeChat}
       ariaLabel={selectedChat?.contactName ?? 'Recent conversation'}>
       <div className="flex items-start justify-between gap-3 border-b border-[var(--edge-control-subtle)] p-5">
         <div>
@@ -99,60 +82,20 @@ function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string 
             ))}
           </ul>}
       </div>
-    </ResponsiveSheet>}
+    </ResponsiveSheet>
   </>;
 }
 
-function LiveHomePage(props: HomePageProps) {
-  const { isLoaded, isSignedIn, orgId } = useAuth();
-  const { user } = useUser();
-  const controls = isLoaded && (
-    isSignedIn ? (
-      <OrganizationSwitcher hidePersonal afterSelectOrganizationUrl={window.location.href} />
-    ) : (
-      <SignInButton mode="modal">
-        <button type="button" className="rounded-md border border-[var(--edge-control)] px-2 py-1 text-xs">
-          Sign in
-        </button>
-      </SignInButton>
-    )
-  );
-  const homeProps = { ...props, overviewControls: controls, greetingName: user?.firstName ?? undefined };
-  if (!isSignedIn || !orgId) return <HomePage {...homeProps} />;
-  return (
-    <OverviewQueryBoundary key={orgId} fallback={<HomePage {...homeProps} />}>
-      <WorkspaceHomePage {...homeProps} orgId={orgId} />
-    </OverviewQueryBoundary>
-  );
-}
-
-export function ConnectedHomePage(props: HomeProps) {
-  const [days, setDays] = useState<Period>(30);
-  const homeProps = { ...props, days, onPeriodChange: setDays };
-  const preview = new URLSearchParams(window.location.search).get('preview');
-  if (preview === 'demo') return <HomePage {...homeProps} dataMode="demo" />;
-
-  if (preview === 'seeded' && previewClient) {
-    return (
-      <ConvexProvider client={previewClient}>
-        <OverviewQueryBoundary fallback={<HomePage {...homeProps} dataMode="seeded" />}>
-          <SeededHomePage {...homeProps} />
-        </OverviewQueryBoundary>
-      </ConvexProvider>
-    );
+export function ConnectedHomePage({ workspace, ...props }: HomePageProps & { workspace: DashboardWorkspace }) {
+  const homeProps = { ...props, dataMode: workspace.environment,
+    greetingName: workspace.greetingName, overviewControls: workspace.overviewControls };
+  if (workspace.environment === 'seeded' && workspace.seeded) {
+    return <OverviewQueryBoundary fallback={<HomePage {...homeProps} />}><SeededHomePage {...homeProps} /></OverviewQueryBoundary>;
   }
-
-  if (preview !== 'seeded' && liveClient && clerkKey) {
-    return (
-      <OverviewQueryBoundary fallback={<HomePage {...homeProps} />}>
-        <ClerkProvider publishableKey={clerkKey}>
-          <ConvexProviderWithClerk client={liveClient} useAuth={useAuth}>
-            <LiveHomePage {...homeProps} />
-          </ConvexProviderWithClerk>
-        </ClerkProvider>
-      </OverviewQueryBoundary>
-    );
+  if (workspace.environment === 'live' && workspace.orgId) {
+    return <OverviewQueryBoundary key={workspace.orgId} fallback={<HomePage {...homeProps} />}>
+      <WorkspaceHomePage {...homeProps} orgId={workspace.orgId} />
+    </OverviewQueryBoundary>;
   }
-
   return <HomePage {...homeProps} />;
 }

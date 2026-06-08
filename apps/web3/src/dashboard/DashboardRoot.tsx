@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, type ReactNode } from 'react';
+import { useWorkspaceAssistant, type Environment } from './assistant/WorkspaceAssistant';
 import type { NavItem, SettingsTab, UserProfile, Workspace } from './types';
 import { Sidebar } from './components/Sidebar';
 import { WorkspacePopover } from './components/WorkspacePopover';
@@ -7,6 +8,7 @@ import { CreateWorkspaceModal } from './components/CreateWorkspaceModal';
 import { SearchModal } from './components/SearchModal';
 import { AskAnythingIsland, AskAnythingTrigger } from './components/AskAnythingPanel';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
+import { useHorizontalResize } from './hooks/useHorizontalResize';
 import { useMobileKeyboardOpen, useViewport } from './hooks/useViewport';
 import { ConnectedHomePage } from './pages/ConnectedHomePage';
 import { BotStudioPage } from './pages/BotStudioPage';
@@ -16,7 +18,22 @@ import { ContactsPage } from './pages/ContactsPage';
 import { GatewayPage } from './pages/GatewayPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
-export const DashboardRoot: React.FC = () => {
+export interface DashboardWorkspace {
+  environment: Environment;
+  orgId?: string;
+  seeded?: boolean;
+  assistantIdentity?: string;
+  greetingName?: string;
+  overviewControls?: ReactNode;
+}
+
+export const DashboardRoot: React.FC<{
+  workspace: DashboardWorkspace;
+  setDemo: (enabled: boolean) => void;
+  overviewEmpty: boolean;
+}> = ({ workspace, setDemo, overviewEmpty }) => {
+  const { isOpen: isAskIslandOpen, setOpen: setIsAskIslandOpen, days, setDays } = useWorkspaceAssistant();
+  const askResize = useHorizontalResize({ initialWidth: 360, minWidth: 320, maxWidth: 640, maxRatio: 0.52 });
   const { isMobile, isDesktop } = useViewport();
   const isKeyboardOpen = useMobileKeyboardOpen(isMobile);
 
@@ -64,9 +81,6 @@ export const DashboardRoot: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isInboxMobileThreadOpen, setIsInboxMobileThreadOpen] = useState(false);
-
-  // Global Steep "Ask anything" Right Split Island State
-  const [isAskIslandOpen, setIsAskIslandOpen] = useState(false);
 
   // Sync active tab with URL hash
   useEffect(() => {
@@ -268,6 +282,10 @@ export const DashboardRoot: React.FC = () => {
 
               {activeTab === 'home' && (
                 <ConnectedHomePage
+                  workspace={workspace}
+                  hasData={!overviewEmpty}
+                  days={days}
+                  onPeriodChange={setDays}
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}
@@ -275,7 +293,8 @@ export const DashboardRoot: React.FC = () => {
                     setSettingsTab('data-source');
                     setIsSettingsOpen(true);
                   }}
-                  onTryDemoData={() => {}}
+                  onTryDemoData={() => setDemo(true)}
+                  onResetDemo={() => setDemo(false)}
                   onNavigateToKnowledge={() => handleSelectTab('knowledge')}
                   onInviteTeammate={() => {
                     setSettingsTab('members');
@@ -331,7 +350,7 @@ export const DashboardRoot: React.FC = () => {
             {activeTab !== 'steep-ai' && (
               <AskAnythingIsland
                 isOpen={isAskIslandOpen}
-                initialSessionId="session-analytics-1"
+                resize={askResize}
                 onClose={() => setIsAskIslandOpen(false)}
               />
             )}
