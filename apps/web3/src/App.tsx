@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useUser } from '@clerk/clerk-react';
+import { useMemo, useState } from 'react';
+import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useOrganizationList, useUser } from '@clerk/clerk-react';
 import { ConvexProvider, ConvexReactClient, useConvexAuth, useQuery } from 'convex/react';
 import { api } from '@wabrix/backend/convex/_generated/api';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
@@ -22,11 +22,11 @@ function Shell({ workspace, unavailable }: { workspace: DashboardWorkspace; unav
   const [overviewEmpty, setOverviewEmpty] = useState(false);
   const environment = demo ? 'demo' : workspace.environment;
   const connected = !!workspace.assistantIdentity;
-  const storageKey = connected ? `wabrix:workspace-assistant:${workspace.assistantIdentity}:${environment}` : undefined;
+  const storageKey = connected ? `wabrix:workspace-assistant:${workspace.assistantIdentity?.clerkOrgId}:${workspace.assistantIdentity?.clerkUserId}:${environment}` : undefined;
   return (
     <WorkspaceAssistantShell
       key={storageKey || environment} connected={connected} environment={environment} storageKey={storageKey}
-      unavailable={unavailable} days={days} setDays={setDays}
+      unavailable={unavailable} expectedWorkspace={workspace.assistantIdentity} days={days} setDays={setDays}
     >
       <DashboardRoot workspace={{ ...workspace, environment }} overviewEmpty={overviewEmpty} setDemo={(enabled) => {
         setDemo(enabled);
@@ -40,7 +40,14 @@ function AuthenticatedShell({ environment }: { environment: Environment }) {
   const { isLoaded, isSignedIn, orgId, userId } = useAuth();
   const { user } = useUser();
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const access = useQuery(api.workspaceAssistant.hasAccess, isAuthenticated && orgId ? { environment } : 'skip');
+  const expectedWorkspace = useMemo(() => orgId && userId ? { clerkOrgId: orgId, clerkUserId: userId } : undefined, [orgId, userId]);
+  const access = useQuery(api.workspaceAssistant.hasAccess, isAuthenticated && expectedWorkspace
+    ? { environment, expectedWorkspace } : 'skip');
+  const { userMemberships, setActive } = useOrganizationList({ userMemberships: true });
+  const workspaces = userMemberships.data?.map(({ organization }) => ({
+    id: organization.id, name: organization.name, initial: organization.name[0]?.toUpperCase() || 'W',
+    active: organization.id === orgId,
+  }));
   const controls = isLoaded && (isSignedIn ? (
     <OrganizationSwitcher hidePersonal afterSelectOrganizationUrl={window.location.href} />
   ) : (
@@ -51,7 +58,9 @@ function AuthenticatedShell({ environment }: { environment: Environment }) {
   return <Shell workspace={{
     environment, overviewControls: controls, greetingName: user?.firstName ?? undefined,
     orgId: isAuthenticated ? orgId ?? undefined : undefined, seeded: environment === 'seeded',
-    assistantIdentity: access && orgId && userId ? `${orgId}:${userId}` : undefined,
+    assistantIdentity: access ? expectedWorkspace : undefined,
+    workspaces: isSignedIn ? workspaces : undefined,
+    onSelectWorkspace: setActive ? (id) => { void setActive({ organization: id }); } : undefined,
   }} unavailable={isLoading || (isAuthenticated && orgId && access === undefined) ? 'Connecting to the workspace.'
     : 'Sign in and select a workspace you belong to.'} />;
 }
@@ -66,6 +75,6 @@ export default function App() {
     </ClerkProvider>;
   }
   const shell = <Shell workspace={{ environment: initialEnvironment, seeded: !!seededClient && initialEnvironment === 'seeded' }}
-    unavailable="Connect and sign in to a workspace with an active AI provider to use the assistant." />;
+    unavailable="Connect and sign in to a workspace to use the assistant." />;
   return client ? <ConvexProvider client={client}>{shell}</ConvexProvider> : shell;
 }
