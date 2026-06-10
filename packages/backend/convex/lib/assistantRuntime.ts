@@ -9,21 +9,22 @@ type Runtime = {
   requireTool: boolean;
   isRunning: () => Promise<boolean>;
   publish: (answer: string, status?: "complete" | "failed", error?: string) => Promise<boolean>;
-  recordUsage: (usage: LanguageModelUsage) => Promise<unknown>;
+  limits: { timeoutMs: number; maxSteps: number; maxOutputTokens: number };
+  recordUsage: (usage: LanguageModelUsage, steps: number, complete: boolean) => Promise<unknown>;
 };
 
 function providerError(cause: unknown) {
   if (APICallError.isInstance(cause)) {
-    if (cause.statusCode === 401 || cause.statusCode === 403) return "The AI provider rejected the workspace credentials. Check the provider settings and retry.";
-    if (cause.statusCode === 429) return "The AI provider rate limit was reached. Try again shortly.";
+    if (cause.statusCode === 401 || cause.statusCode === 403) return "Workspace Assistant is temporarily unavailable. Try again later.";
+    if (cause.statusCode === 429) return "The assistant is receiving too many requests. Try again shortly.";
   }
-  return "The AI provider could not complete this response. Try again.";
+  return "Workspace Assistant could not complete this response. Try again.";
 }
 
 // A caller supplies its own scope's policy, tool set, and persistence callbacks.
 export async function streamAssistantReply(runtime: Runtime) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55_000);
+  const timeout = setTimeout(() => controller.abort(), runtime.limits.timeoutMs);
   let polling = false;
   const poll = setInterval(() => {
     if (polling || controller.signal.aborted) return;
@@ -33,12 +34,14 @@ export async function streamAssistantReply(runtime: Runtime) {
   }, 750);
 
   let answer = "";
+  let steps = 0;
   try {
     const stream = streamText({
       model: runtime.model, messages: runtime.messages, tools: runtime.tools, system: runtime.system,
       prepareStep: ({ stepNumber }) => stepNumber === 0 && runtime.requireTool ? { toolChoice: "required" } : undefined,
-      abortSignal: controller.signal, stopWhen: stepCountIs(5),
-      temperature: 0.2, maxOutputTokens: 900, maxRetries: 0,
+      abortSignal: controller.signal, stopWhen: stepCountIs(runtime.limits.maxSteps),
+      temperature: 0.2, maxOutputTokens: runtime.limits.maxOutputTokens, maxRetries: 0,
+      onStepFinish: async ({ usage }) => { await runtime.recordUsage(usage, ++steps, false); },
       onError: () => {},
     });
     let lastUpdate = 0;
@@ -58,7 +61,7 @@ export async function streamAssistantReply(runtime: Runtime) {
       await runtime.publish(answer, "failed", "Generation was interrupted. Try again.");
       return;
     }
-    await runtime.recordUsage(await stream.totalUsage);
+    await runtime.recordUsage(await stream.totalUsage, steps, true);
     if (!answer.trim()) {
       await runtime.publish(answer, "failed", "The AI provider returned an empty response. Try again.");
       return;

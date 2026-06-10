@@ -4,11 +4,10 @@ import type { ModelMessage } from "ai";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import { internalAction } from "./_generated/server.js";
-import { getWorkspaceLanguageModel, validateDigitalOceanReferenceConfig } from "./ai.js";
+import { openPlatformAssistantModel } from "./lib/platformAssistantModel.js";
 import type { assistantEvidence } from "./lib/assistantContract.js";
 import { streamAssistantReply } from "./lib/assistantRuntime.js";
-import { estimateAiCostUsd } from "./lib/aiCost.js";
-import { decryptSecret } from "./lib/crypto.js";
+import { platformAssistantPolicy } from "./lib/platformAssistantPolicy.js";
 import { workspaceAssistantTools } from "./lib/workspaceAssistantTools.js";
 
 const SYSTEM = [
@@ -25,33 +24,23 @@ export const generate = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const work = await ctx.runMutation(internal.workspaceAssistant.claim, args);
     if (!work) return;
-    const { provider, turn, environment, history } = work;
+    const { modelId, turn, environment, history, leaseUntil } = work;
     const evidence: Array<typeof assistantEvidence.type> = [];
     const publish = (answer: string, status?: "complete" | "failed", error?: string) =>
       ctx.runMutation(internal.workspaceAssistant.publish, { ...args, answer, evidence, status, error });
 
     try {
-      if (!provider?.isActive) {
-        await publish("", "failed", "Configure an active workspace AI provider, then retry.");
+      const model = openPlatformAssistantModel(modelId);
+      if (!model) {
+        await publish("", "failed", "Workspace Assistant is temporarily unavailable. Try again later.");
         return;
       }
-      const key = await decryptSecret(provider.apiKeyEncrypted) ??
-        (provider.providerType === "google" ? process.env.GOOGLE_GENERATIVE_AI_API_KEY : undefined);
-      if (!key) {
-        await publish("", "failed", "The workspace AI provider needs an API key. Update its settings, then retry.");
+      const limits = platformAssistantPolicy();
+      limits.timeoutMs = Math.min(limits.timeoutMs, leaseUntil - Date.now() - 2_000);
+      if (limits.timeoutMs <= 0) {
+        await publish("", "failed", "Generation expired. Retry to start a new response.");
         return;
       }
-      const guard = await ctx.runQuery(internal.billing.getUsageGuardState, { organizationId: turn.organizationId });
-      if (guard.usage.aiTokens >= guard.limits.aiTokens) {
-        await publish("", "failed", "This workspace has reached its AI usage limit.");
-        return;
-      }
-      if (provider.providerType === "digitalocean_reference") {
-        validateDigitalOceanReferenceConfig({ endpointUrl: provider.endpointUrl, modelId: provider.modelId });
-      }
-      const model = getWorkspaceLanguageModel({
-        providerType: provider.providerType, providerApiKey: key, endpointUrl: provider.endpointUrl, selectedModel: provider.modelId,
-      });
       const tools = workspaceAssistantTools({
         defaultDays: turn.days, defaultKeys: turn.metricKeys,
         loadSnapshot: (days, cutoff) => ctx.runQuery(internal.workspaceAssistant.snapshot, { ...args, days, cutoff }),
@@ -64,21 +53,18 @@ export const generate = internalAction({
       }
       messages.push({ role: "user", content: turn.question });
       await streamAssistantReply({
-        model, messages, tools, requireTool: turn.metricKeys.length > 0,
+        model, messages, tools, limits, requireTool: turn.metricKeys.length > 0,
         system: `${SYSTEM}\nEnvironment: ${environment}. Selected dashboard period: last ${turn.days} completed UTC days. Mentioned metrics: ${turn.metricKeys.join(", ") || "none"}.`,
         isRunning: () => ctx.runQuery(internal.workspaceAssistant.isRunning, args),
         publish,
-        recordUsage: (usage) => {
-          const tokens = { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens, totalTokens: usage.totalTokens };
-          return ctx.runMutation(internal.billing.incrementUsageCountersMutation, {
-            organizationId: turn.organizationId, aiRunCount: 1, aiPromptTokens: tokens.promptTokens,
-            aiCompletionTokens: tokens.completionTokens, aiTotalTokens: tokens.totalTokens,
-            aiEstimatedCostUsd: estimateAiCostUsd({ provider: provider.providerType, modelId: provider.modelId, usage: tokens }),
-          });
-        },
+        recordUsage: (usage, steps, complete) => ctx.runMutation(internal.workspaceAssistant.recordUsage, {
+          ...args, steps, complete, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, totalTokens: usage.totalTokens,
+        }),
       });
     } catch {
-      await publish("", "failed", "The AI provider could not start or save this response. Try again.");
+      await publish("", "failed", "Workspace Assistant could not start or save this response. Try again.");
+    } finally {
+      await ctx.runMutation(internal.workspaceAssistant.settle, args);
     }
   },
 });

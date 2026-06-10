@@ -126,6 +126,33 @@ export default defineSchema({
     .index("by_session", ["sessionId"])
     .index("by_owner_request", ["organizationId", "userId", "requestId"]),
 
+  platformAssistantRuns: defineTable({
+    organizationId: v.id("organizations"),
+    userId: v.id("users"),
+    turnId: v.id("assistantTurns"),
+    attempt: v.number(),
+    scope: assistantScope,
+    environment: assistantEnvironment,
+    provider: v.literal("google"),
+    modelId: v.string(),
+    admittedAt: v.number(),
+    leaseUntil: v.number(),
+    startedAt: v.optional(v.number()),
+    releasedAt: v.optional(v.number()),
+    outcome: v.optional(v.union(v.literal("complete"), v.literal("failed"), v.literal("cancelled"), v.literal("expired"))),
+    reportedSteps: v.number(),
+    inputTokens: v.optional(v.number()),
+    outputTokens: v.optional(v.number()),
+    totalTokens: v.optional(v.number()),
+    usageComplete: v.boolean(),
+  })
+    .index("by_turn_attempt", ["turnId", "attempt"])
+    .index("by_user_time", ["userId", "admittedAt"])
+    .index("by_workspace_time", ["organizationId", "admittedAt"])
+    .index("by_user_lease", ["userId", "releasedAt", "leaseUntil"])
+    .index("by_workspace_lease", ["organizationId", "releasedAt", "leaseUntil"])
+    .index("by_lease", ["releasedAt", "leaseUntil"]),
+
   botProfiles: defineTable({
     organizationId: v.id("organizations"),
     name: v.string(),

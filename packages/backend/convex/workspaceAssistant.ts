@@ -8,7 +8,9 @@ import { MAX_ASSISTANT_ANSWER, assistantCategory, assistantEnvironment, assistan
 import { DAY_MS } from "./lib/overviewContract.js";
 import { OVERVIEW_PREVIEW_END, demoSnapshot } from "./lib/overviewDemo.js";
 import { overviewMetricName, overviewPeriod, readOverviewMetrics, readSeededOverview } from "./overviewMetrics.js";
-import { requireOrgContext } from "./rbac.js";
+import { ASSISTANT_LEASE_MS } from "./lib/platformAssistantPolicy.js";
+import { getPlatformRun, releasePlatformRun, reservePlatformRun } from "./lib/platformAssistantUsage.js";
+import { findOrgMembership, requireOrgContext } from "./rbac.js";
 
 type Session = Doc<"assistantSessions">;
 type Turn = Doc<"assistantTurns">;
@@ -17,18 +19,40 @@ const scope = "workspace" as const;
 const runArgs = { turnId: v.id("assistantTurns"), attempt: v.number() };
 const active = (turn: Turn) => turn.status === "queued" || turn.status === "streaming";
 
-async function owner(ctx: QueryCtx | MutationCtx, environment: Owner["environment"]): Promise<Owner> {
+const expectedWorkspace = v.optional(v.object({ clerkOrgId: v.string(), clerkUserId: v.string() }));
+type ExpectedWorkspace = typeof expectedWorkspace.type;
+const accessArgs = { environment: assistantEnvironment, expectedWorkspace };
+
+async function readOwner(
+  ctx: QueryCtx | MutationCtx, environment: Owner["environment"], expected?: ExpectedWorkspace,
+): Promise<Owner | null> {
   if (environment === "seeded") requireLocalOverviewPreview();
-  const { organizationId, userId } = await requireOrgContext(ctx);
-  return { organizationId, userId, environment };
+  const access = await requireOrgContext(ctx);
+  if (expected && (access.clerkOrgId !== expected.clerkOrgId || access.clerkUserId !== expected.clerkUserId)) return null;
+  return { organizationId: access.organizationId, userId: access.userId, environment };
+}
+
+async function queryOwner(ctx: QueryCtx, environment: Owner["environment"], expected?: ExpectedWorkspace) {
+  try {
+    return await readOwner(ctx, environment, expected);
+  } catch (error) {
+    // During a Clerk organization switch, stale subscriptions must return no tenant data.
+    if (expected && error instanceof Error && error.message.startsWith("Unauthorized:")) return null;
+    throw error;
+  }
+}
+
+async function owner(ctx: MutationCtx, environment: Owner["environment"], expected?: ExpectedWorkspace) {
+  const access = await readOwner(ctx, environment, expected);
+  if (!access) throw new ConvexError("ASSISTANT_WORKSPACE_CHANGED");
+  return access;
 }
 
 export const hasAccess = query({
-  args: { environment: assistantEnvironment },
-  handler: async (ctx, { environment }) => {
+  args: accessArgs,
+  handler: async (ctx, { environment, expectedWorkspace }) => {
     try {
-      await owner(ctx, environment);
-      return true;
+      return !!(await readOwner(ctx, environment, expectedWorkspace));
     } catch {
       return false;
     }
@@ -52,9 +76,10 @@ function presentTurn(turn: Turn) {
 }
 
 export const history = query({
-  args: { environment: assistantEnvironment, search: v.string(), category: v.optional(assistantCategory), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { environment, search, category, paginationOpts }) => {
-    const access = await owner(ctx, environment);
+  args: { ...accessArgs, search: v.string(), category: v.optional(assistantCategory), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { environment, expectedWorkspace, search, category, paginationOpts }) => {
+    const access = await queryOwner(ctx, environment, expectedWorkspace);
+    if (!access) return { page: [], isDone: true, continueCursor: "" };
     const term = search.trim().slice(0, 120);
     const rows = await (term
       ? ctx.db.query("assistantSessions").withSearchIndex("search_history", (q) => {
@@ -72,9 +97,10 @@ export const history = query({
 });
 
 export const thread = query({
-  args: { environment: assistantEnvironment, sessionId: v.id("assistantSessions"), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { environment, sessionId, paginationOpts }) => {
-    const session = await ownedSession(ctx, await owner(ctx, environment), sessionId);
+  args: { ...accessArgs, sessionId: v.id("assistantSessions"), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { environment, expectedWorkspace, sessionId, paginationOpts }) => {
+    const access = await queryOwner(ctx, environment, expectedWorkspace);
+    const session = access && await ownedSession(ctx, access, sessionId);
     if (!session) return { page: [], isDone: true, continueCursor: "" };
     const turns = await ctx.db.query("assistantTurns").withIndex("by_session", (q) => q.eq("sessionId", sessionId))
       .order("desc").paginate({ ...paginationOpts, numItems: Math.min(40, paginationOpts.numItems) });
@@ -83,11 +109,11 @@ export const thread = query({
 });
 
 export const getSession = query({
-  args: { environment: assistantEnvironment, sessionId: v.string() },
-  handler: async (ctx, { environment, sessionId }) => {
-    const access = await owner(ctx, environment);
+  args: { ...accessArgs, sessionId: v.string() },
+  handler: async (ctx, { environment, expectedWorkspace, sessionId }) => {
+    const access = await queryOwner(ctx, environment, expectedWorkspace);
     const id = ctx.db.normalizeId("assistantSessions", sessionId);
-    const session = id ? await ownedSession(ctx, access, id) : null;
+    const session = id && access ? await ownedSession(ctx, access, id) : null;
     return session ? presentSession(session) : null;
   },
 });
@@ -99,22 +125,22 @@ function create(ctx: MutationCtx, access: Owner, days: Session["days"]) {
 }
 
 export const newChat = mutation({
-  args: { environment: assistantEnvironment, days: overviewPeriod },
-  handler: async (ctx, { environment, days }) => create(ctx, await owner(ctx, environment), days),
+  args: { ...accessArgs, days: overviewPeriod },
+  handler: async (ctx, { environment, expectedWorkspace, days }) => create(ctx, await owner(ctx, environment, expectedWorkspace), days),
 });
 
 async function dispatch(ctx: MutationCtx, turnId: Id<"assistantTurns">, attempt: number) {
   await ctx.scheduler.runAfter(0, internal.workspaceAssistantAction.generate, { turnId, attempt });
-  await ctx.scheduler.runAfter(70_000, internal.workspaceAssistant.expire, { turnId, attempt });
+  await ctx.scheduler.runAfter(ASSISTANT_LEASE_MS, internal.workspaceAssistant.expire, { turnId, attempt });
 }
 
 export const send = mutation({
   args: {
-    environment: assistantEnvironment, sessionId: v.optional(v.id("assistantSessions")), requestId: v.string(),
+    ...accessArgs, sessionId: v.optional(v.id("assistantSessions")), requestId: v.string(),
     days: overviewPeriod, keys: v.array(overviewMetricName), question: v.string(),
   },
   handler: async (ctx, args): Promise<{ sessionId: Id<"assistantSessions">; turnId: Id<"assistantTurns"> }> => {
-    const access = await owner(ctx, args.environment);
+    const access = await owner(ctx, args.environment, args.expectedWorkspace);
     const question = args.question.trim();
     if (!question || question.length > 2000 || args.keys.length > 17 || !/^[\w-]{16,80}$/.test(args.requestId)) {
       throw new ConvexError("ASSISTANT_INVALID_QUESTION");
@@ -141,6 +167,7 @@ export const send = mutation({
       searchText: [session.snippet ? session.title : question, question, session.searchText].join(" ").slice(0, 8000),
       category: args.keys.length ? "analytics" : session.category, activeTurnId: turnId, updatedAt: now, days: args.days,
     });
+    await reservePlatformRun(ctx, { ...access, turnId, attempt: 1, scope });
     await dispatch(ctx, turnId, 1);
     return { sessionId, turnId };
   },
@@ -148,6 +175,10 @@ export const send = mutation({
 
 async function finish(ctx: MutationCtx, turn: Turn, status: "complete" | "failed" | "cancelled", error?: string, answer = turn.answer) {
   await ctx.db.patch(turn._id, { status, error, answer: answer.slice(0, MAX_ASSISTANT_ANSWER) });
+  if (status === "cancelled") {
+    const run = await getPlatformRun(ctx, turn._id, turn.attempt);
+    if (run && run.startedAt === undefined) await releasePlatformRun(ctx, run, "cancelled");
+  }
   const session = await ctx.db.get(turn.sessionId);
   if (session?.activeTurnId !== turn._id) return;
   await ctx.db.patch(session._id, {
@@ -161,12 +192,12 @@ async function finish(ctx: MutationCtx, turn: Turn, status: "complete" | "failed
   });
 }
 
-const sessionArgs = { environment: assistantEnvironment, sessionId: v.id("assistantSessions") };
+const sessionArgs = { ...accessArgs, sessionId: v.id("assistantSessions") };
 
 export const cancel = mutation({
   args: { ...sessionArgs, turnId: v.id("assistantTurns") },
-  handler: async (ctx, { environment, sessionId, turnId }) => {
-    const session = await ownedSession(ctx, await owner(ctx, environment), sessionId);
+  handler: async (ctx, { environment, expectedWorkspace, sessionId, turnId }) => {
+    const session = await ownedSession(ctx, await owner(ctx, environment, expectedWorkspace), sessionId);
     const turn = session?.activeTurnId === turnId ? await ctx.db.get(turnId) : null;
     if (turn && active(turn)) await finish(ctx, turn, "cancelled");
   },
@@ -174,8 +205,8 @@ export const cancel = mutation({
 
 export const archive = mutation({
   args: sessionArgs,
-  handler: async (ctx, { environment, sessionId }) => {
-    const session = await ownedSession(ctx, await owner(ctx, environment), sessionId);
+  handler: async (ctx, { environment, expectedWorkspace, sessionId }) => {
+    const session = await ownedSession(ctx, await owner(ctx, environment, expectedWorkspace), sessionId);
     if (!session) return;
     const turn = session.activeTurnId ? await ctx.db.get(session.activeTurnId) : null;
     if (turn && active(turn)) await finish(ctx, turn, "cancelled");
@@ -185,15 +216,19 @@ export const archive = mutation({
 
 export const retry = mutation({
   args: { ...sessionArgs, turnId: v.id("assistantTurns") },
-  handler: async (ctx, { environment, sessionId, turnId }) => {
-    const session = await ownedSession(ctx, await owner(ctx, environment), sessionId);
-    if (!session || session.activeTurnId) throw new ConvexError("ASSISTANT_BUSY");
+  handler: async (ctx, { environment, expectedWorkspace, sessionId, turnId }) => {
+    const session = await ownedSession(ctx, await owner(ctx, environment, expectedWorkspace), sessionId);
+    if (!session) throw new ConvexError("ASSISTANT_SESSION_UNAVAILABLE");
+    if (session.activeTurnId) throw new ConvexError("ASSISTANT_BUSY");
     const last = await ctx.db.query("assistantTurns").withIndex("by_session", (q) =>
       q.eq("sessionId", sessionId)).order("desc").first();
     if (!last || last._id !== turnId || (last.status !== "failed" && last.status !== "cancelled")) return;
     const attempt = last.attempt + 1;
     await ctx.db.patch(turnId, { attempt, status: "queued", answer: "", error: undefined, evidence: [] });
     await ctx.db.patch(sessionId, { activeTurnId: turnId, updatedAt: Date.now() });
+    await reservePlatformRun(ctx, {
+      organizationId: session.organizationId, userId: session.userId, environment, turnId, attempt, scope,
+    });
     await dispatch(ctx, turnId, attempt);
   },
 });
@@ -208,8 +243,7 @@ async function readRun(ctx: MutationCtx | QueryCtx, turnId: Id<"assistantTurns">
   if (!session || session.activeTurnId !== turnId) return null;
   const [org, user] = await Promise.all([ctx.db.get(turn.organizationId), ctx.db.get(turn.userId)]);
   if (!org || !user) return null;
-  const membership = await ctx.db.query("orgMembers").withIndex("by_clerk_user_and_org", (q) =>
-    q.eq("clerkUserId", user.clerkId).eq("clerkOrgId", org.clerkOrgId)).first();
+  const membership = await findOrgMembership(ctx, user.clerkId, org.clerkOrgId);
   if (membership?.orgId !== org._id || membership.userId !== user._id) return null;
   return { turn, session };
 }
@@ -219,13 +253,19 @@ export const claim = internalMutation({
   handler: async (ctx, { turnId, attempt }) => {
     const run = await readRun(ctx, turnId, attempt);
     if (!run || run.turn.status !== "queued") return null;
-    const provider = await ctx.db.query("modelProviderSettings").withIndex("by_org", (q) =>
-      q.eq("organizationId", run.session.organizationId)).first();
+    const reservation = await getPlatformRun(ctx, turnId, attempt);
+    if (!reservation || reservation.scope !== scope || reservation.leaseUntil <= Date.now()) {
+      await finish(ctx, run.turn, "failed", "Generation expired. Retry to start a new response.");
+      if (reservation) await releasePlatformRun(ctx, reservation, "expired");
+      return null;
+    }
+    if (reservation.startedAt !== undefined || reservation.releasedAt !== undefined) return null;
     const history = await ctx.db.query("assistantTurns").withIndex("by_session", (q) =>
       q.eq("sessionId", run.session._id)).order("desc").take(21);
+    await ctx.db.patch(reservation._id, { startedAt: Date.now() });
     await ctx.db.patch(turnId, { status: "streaming" });
     return {
-      turn: run.turn, environment: run.session.environment, provider,
+      turn: run.turn, environment: run.session.environment, modelId: reservation.modelId, leaseUntil: reservation.leaseUntil,
       history: history.reverse().filter((row) => row._id !== turnId).map(({ question, answer, status }) => ({
         question,
         answer: status === "complete" || status === "cancelled" ? answer.slice(0, 4000) : "",
@@ -259,6 +299,57 @@ export const expire = internalMutation({
   handler: async (ctx, { turnId, attempt }) => {
     const turn = await ctx.db.get(turnId);
     if (turn?.attempt === attempt && active(turn)) await finish(ctx, turn, "failed", "Generation timed out. Try again.");
+    const reservation = await getPlatformRun(ctx, turnId, attempt);
+    if (reservation) await releasePlatformRun(ctx, reservation, "expired");
+  },
+});
+
+export const recordUsage = internalMutation({
+  args: {
+    ...runArgs, steps: v.number(), complete: v.boolean(),
+    inputTokens: v.optional(v.number()), outputTokens: v.optional(v.number()), totalTokens: v.optional(v.number()),
+  },
+  handler: async (ctx, { turnId, attempt, steps, complete, inputTokens, outputTokens, totalTokens }) => {
+    const reservation = await getPlatformRun(ctx, turnId, attempt);
+    if (reservation?.startedAt === undefined || reservation.usageComplete) return;
+    if (complete) {
+      const totalsReported = inputTokens !== undefined && outputTokens !== undefined && totalTokens !== undefined;
+      await ctx.db.patch(reservation._id, {
+        inputTokens: inputTokens ?? reservation.inputTokens,
+        outputTokens: outputTokens ?? reservation.outputTokens,
+        totalTokens: totalTokens ?? reservation.totalTokens,
+        usageComplete: totalsReported,
+        reportedSteps: Math.max(steps, reservation.reportedSteps),
+      });
+    } else if (steps === reservation.reportedSteps + 1) {
+      const sum = (previous: number | undefined, next: number | undefined) =>
+        next === undefined ? previous : (previous ?? 0) + next;
+      await ctx.db.patch(reservation._id, {
+        inputTokens: sum(reservation.inputTokens, inputTokens),
+        outputTokens: sum(reservation.outputTokens, outputTokens),
+        totalTokens: sum(reservation.totalTokens, totalTokens),
+        reportedSteps: steps,
+      });
+    }
+  },
+});
+
+export const settle = internalMutation({
+  args: runArgs,
+  handler: async (ctx, { turnId, attempt }) => {
+    const reservation = await getPlatformRun(ctx, turnId, attempt);
+    if (!reservation) return;
+    const turn = await ctx.db.get(turnId);
+    if (!turn || turn.attempt !== attempt) {
+      await releasePlatformRun(ctx, reservation, "cancelled");
+      return;
+    }
+    if (active(turn)) {
+      await finish(ctx, turn, "failed", "Generation ended before it could be saved. Try again.");
+      await releasePlatformRun(ctx, reservation, "failed");
+      return;
+    }
+    await releasePlatformRun(ctx, reservation, turn.status === "complete" || turn.status === "cancelled" ? turn.status : "failed");
   },
 });
 
@@ -284,9 +375,9 @@ export const snapshot = internalQuery({
 });
 
 export const importHistory = mutation({
-  args: { cursor: v.union(v.string(), v.null()) },
-  handler: async (ctx, { cursor }) => {
-    const access = await owner(ctx, "live");
+  args: { cursor: v.union(v.string(), v.null()), expectedWorkspace },
+  handler: async (ctx, { cursor, expectedWorkspace }) => {
+    const access = await owner(ctx, "live", expectedWorkspace);
     const rows = await ctx.db.query("overviewAnalysisSessions")
       .withIndex("by_organizationId_and_userId_and_createdAt", (q) => q
         .eq("organizationId", access.organizationId).eq("userId", access.userId))
