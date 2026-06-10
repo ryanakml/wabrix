@@ -28,19 +28,23 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   streamText.mockReset();
+  vi.stubEnv("PLATFORM_ASSISTANT_GOOGLE_API_KEY", "isolated-platform-test");
+  vi.stubEnv("PLATFORM_ASSISTANT_MODEL", "platform-model-test");
+  vi.stubEnv("PLATFORM_ASSISTANT_LIMITS_JSON", undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
-async function fixture(provider = true) {
+async function fixture(botProvider = false) {
   const t = convexTest(schema, modules);
   const { org, otherOrg } = await t.run(async (ctx) => {
     async function add(name: string, subjects: string[]) {
       const organizationId = await ctx.db.insert("organizations", { name, clerkOrgId: name, createdAt: day, updatedAt: day });
       for (const subject of subjects) {
-        const userId = await ctx.db.insert("users", { clerkId: subject, email: subject + "@example.com", createdAt: day, updatedAt: day });
+        const previous = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", subject)).unique();
+        const userId = previous?._id ?? await ctx.db.insert("users", { clerkId: subject, email: subject + "@example.com", createdAt: day, updatedAt: day });
         await ctx.db.insert("orgMembers", {
           orgId: organizationId, userId, clerkOrgId: name, clerkUserId: subject, role: "org:member", createdAt: day, updatedAt: day,
         });
@@ -50,13 +54,13 @@ async function fixture(provider = true) {
     const org = await add("org", ["person", "coworker"]);
     const otherOrg = await add("other", ["person"]);
     await add("flowdesk-overview-local-preview", []);
-    if (provider) await ctx.db.insert("modelProviderSettings", {
-      organizationId: org, providerType: "google", modelId: "gemini-2.5-flash", temperature: 0.2, maxTokens: 900,
+    if (botProvider) await ctx.db.insert("modelProviderSettings", {
+      organizationId: org, providerType: "digitalocean_reference", modelId: "customer-only-model", endpointUrl: "https://example.invalid/v1", temperature: 0.2, maxTokens: 900,
       isActive: true, createdAt: day, updatedAt: day,
     });
     return { org, otherOrg };
   });
-  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "isolated-provider-test");
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "unrelated-bot-credential-test");
   const member = t.withIdentity({ subject: "person", org_id: "org" });
   return { t, org, otherOrg, member };
 }
@@ -87,6 +91,11 @@ it("deduplicates sends and isolates records by authenticated workspace, user, en
   }
   expect(await t.query(api.workspaceAssistant.hasAccess, { environment: "live" })).toBe(false);
   expect(await member.query(api.workspaceAssistant.getSession, { environment: "demo", sessionId })).toBeNull();
+  const mismatched = { clerkOrgId: "other", clerkUserId: "person" };
+  expect(await member.query(api.workspaceAssistant.hasAccess, { environment: "live", expectedWorkspace: mismatched })).toBe(false);
+  expect((await member.query(api.workspaceAssistant.history, { ...historyArgs, expectedWorkspace: mismatched })).page).toEqual([]);
+  await expect(member.mutation(api.workspaceAssistant.send, { ...sendArgs, expectedWorkspace: mismatched }))
+    .rejects.toThrow("ASSISTANT_WORKSPACE_CHANGED");
   const separate = await member.mutation(api.workspaceAssistant.newChat, { environment: "live", days: 7 });
   expect(separate).not.toEqual(sessionId);
   await t.run((ctx) => ctx.db.patch(separate, { scope: "inbox" }));
@@ -111,6 +120,11 @@ it("keeps cancelled text, rejects late writes, and retries the same turn under a
   })).toBe(false);
   const messages = () => member.query(api.workspaceAssistant.thread, { ...sessionArgs, paginationOpts: page });
   expect((await messages()).page).toMatchObject([{ status: "cancelled", answer: "Partial answer" }]);
+  await expect(member.mutation(api.workspaceAssistant.retry, { ...sessionArgs, turnId })).rejects.toThrow("ASSISTANT_CONCURRENCY");
+  await t.mutation(internal.workspaceAssistant.recordUsage, { ...first, complete: false, steps: 1, inputTokens: 12, outputTokens: 4, totalTokens: 16 });
+  await t.mutation(internal.workspaceAssistant.settle, first);
+  const cancelled = await t.run((ctx) => ctx.db.query("platformAssistantRuns").first());
+  expect(cancelled).toMatchObject({ outcome: "cancelled", reportedSteps: 1, totalTokens: 16, usageComplete: false });
   await member.mutation(api.workspaceAssistant.retry, { ...sessionArgs, turnId });
   expect(await t.mutation(internal.workspaceAssistant.claim, first)).toBeNull();
   const second = { turnId, attempt: 2 };
@@ -151,6 +165,13 @@ it("uses canonical live, seeded and demo metrics, preserving zero, missing and p
   const result = await member.query(api.workspaceAssistant.thread, { environment: "live", sessionId: liveRun.sessionId, paginationOpts: page });
   expect(result.page).toMatchObject([{ answer: "100 inbound messages. Groundedness is unavailable.", status: "complete" }]);
   expect(result.page[0]?.evidence).toHaveLength(3);
+  const usage = await t.run((ctx) => ctx.db.query("platformAssistantRuns").first());
+  expect(usage).toMatchObject({
+    organizationId: org, scope: "workspace", provider: "google", modelId: "platform-model-test",
+    outcome: "complete", inputTokens: 30, outputTokens: 10, totalTokens: 40, usageComplete: true,
+  });
+  expect(usage?.userId).toBeDefined();
+  expect((await t.query(internal.billing.getUsageGuardState, { organizationId: org })).usage.aiTokens).toBe(0);
 
   const demoRun = await member.mutation(api.workspaceAssistant.send, {
     ...sendArgs, environment: "demo", requestId: "request-demo-canonical",
@@ -160,6 +181,7 @@ it("uses canonical live, seeded and demo metrics, preserving zero, missing and p
   const demo = await t.query(internal.workspaceAssistant.snapshot, { ...demoArgs, days: 7 });
   expect(demo).toEqual(demoSnapshot(7, true));
   expect(demo?.metrics.inbound.value).not.toBe(100);
+  await t.mutation(internal.workspaceAssistant.expire, demoArgs);
 
   expect(await member.query(api.workspaceAssistant.hasAccess, { environment: "seeded" })).toBe(false);
   vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3223");
@@ -174,17 +196,17 @@ it("uses canonical live, seeded and demo metrics, preserving zero, missing and p
   expect(seeded?.metrics.inbound?.value).toBe((await t.query(api.overviewMetrics.getPreview, { days: 7 }))?.metrics.inbound?.value);
 });
 
-it("persists failures so a later refresh can retry after provider setup or rate-limit errors", async () => {
-  const { t, member, org } = await fixture(false);
+it("uses separate platform credentials and reports missing setup and upstream errors without touching Bot BYOK", async () => {
+  const { t, member } = await fixture(true);
+  vi.stubEnv("PLATFORM_ASSISTANT_GOOGLE_API_KEY", undefined);
   const { sessionId, turnId } = await member.mutation(api.workspaceAssistant.send, sendArgs);
   const sessionArgs = { environment: "live" as const, sessionId };
   const thread = () => member.query(api.workspaceAssistant.thread, { ...sessionArgs, paginationOpts: page });
+  const originalBot = await t.run((ctx) => ctx.db.query("modelProviderSettings").first());
   await t.action(internal.workspaceAssistantAction.generate, { turnId, attempt: 1 });
-  expect((await thread()).page[0]).toMatchObject({ status: "failed", error: expect.stringContaining("Configure an active workspace AI provider") });
-  await t.run((ctx) => ctx.db.insert("modelProviderSettings", {
-    organizationId: org, providerType: "google", modelId: "gemini-2.5-flash", temperature: 0.2, maxTokens: 900,
-    isActive: true, createdAt: day, updatedAt: day,
-  }));
+  expect((await thread()).page[0]).toMatchObject({ status: "failed", error: "Workspace Assistant is temporarily unavailable. Try again later." });
+  expect(streamText).not.toHaveBeenCalled();
+  vi.stubEnv("PLATFORM_ASSISTANT_GOOGLE_API_KEY", "isolated-platform-test");
   streamText.mockImplementation(() => ({
     fullStream: (async function* () {
       yield { type: "error", error: new APICallError({ message: "private upstream content", statusCode: 429, url: "https://example.com", requestBodyValues: {} }) };
@@ -192,7 +214,46 @@ it("persists failures so a later refresh can retry after provider setup or rate-
   }));
   await member.mutation(api.workspaceAssistant.retry, { ...sessionArgs, turnId });
   await t.action(internal.workspaceAssistantAction.generate, { turnId, attempt: 2 });
-  expect((await thread()).page).toMatchObject([{ status: "failed", error: "The AI provider rate limit was reached. Try again shortly." }]);
+  expect(streamText.mock.calls[0]![0].model).toMatchObject({ modelId: "platform-model-test", provider: "google.generative-ai" });
+  expect((await thread()).page).toMatchObject([{ status: "failed", error: "The assistant is receiving too many requests. Try again shortly." }]);
+  expect(await t.run((ctx) => ctx.db.query("modelProviderSettings").first())).toEqual(originalBot);
+});
+
+it("enforces rolling quotas across workspaces without double-counting idempotent submissions", async () => {
+  const { t, member } = await fixture();
+  vi.stubEnv("PLATFORM_ASSISTANT_LIMITS_JSON", '{"userPerMinute":1,"userPerDay":2}');
+  const first = await member.mutation(api.workspaceAssistant.send, sendArgs);
+  expect(await member.mutation(api.workspaceAssistant.send, sendArgs)).toEqual(first);
+  await member.mutation(api.workspaceAssistant.cancel, { environment: "live", ...first });
+  const otherOrg = t.withIdentity({ subject: "person", org_id: "other" });
+  const secondArgs = { ...sendArgs, requestId: "second-workspace-attempt" };
+  await expect(otherOrg.mutation(api.workspaceAssistant.send, secondArgs)).rejects.toThrow("ASSISTANT_RATE_LIMIT");
+  vi.setSystemTime(now + 61_000);
+  const second = await otherOrg.mutation(api.workspaceAssistant.send, secondArgs);
+  await otherOrg.mutation(api.workspaceAssistant.cancel, { environment: "live", ...second });
+  vi.setSystemTime(now + 122_000);
+  await expect(otherOrg.mutation(api.workspaceAssistant.send, { ...sendArgs, requestId: "third-workspace-attempt" }))
+    .rejects.toThrow("ASSISTANT_DAILY_LIMIT");
+  expect(await t.run((ctx) => ctx.db.query("platformAssistantRuns").take(5))).toHaveLength(2);
+});
+
+it("atomically limits workspace and platform concurrency across users and releases expired reservations", async () => {
+  const { t, member } = await fixture();
+  vi.stubEnv("PLATFORM_ASSISTANT_LIMITS_JSON", '{"workspaceConcurrent":1,"platformConcurrent":1}');
+  const coworker = t.withIdentity({ subject: "coworker", org_id: "org" });
+  const result = await Promise.allSettled([
+    member.mutation(api.workspaceAssistant.send, sendArgs),
+    coworker.mutation(api.workspaceAssistant.send, { ...sendArgs, requestId: "coworker-atomic-attempt" }),
+  ]);
+  expect(result.filter((entry) => entry.status === "fulfilled")).toHaveLength(1);
+  expect(String(result.find((entry) => entry.status === "rejected")?.reason)).toContain("ASSISTANT_CONCURRENCY");
+  const accepted = result.find((entry) => entry.status === "fulfilled");
+  if (!accepted) throw new Error("No admitted generation");
+  const otherOrg = t.withIdentity({ subject: "person", org_id: "other" });
+  await expect(otherOrg.mutation(api.workspaceAssistant.send, { ...sendArgs, requestId: "other-platform-attempt" }))
+    .rejects.toThrow("ASSISTANT_CONCURRENCY");
+  await t.mutation(internal.workspaceAssistant.expire, { turnId: accepted.value.turnId, attempt: 1 });
+  await expect(otherOrg.mutation(api.workspaceAssistant.send, { ...sendArgs, requestId: "other-platform-attempt" })).resolves.toBeTruthy();
 });
 
 it("imports the owner's previous Overview analyses into searchable assistant sessions exactly once", async () => {
@@ -216,4 +277,20 @@ it("imports the owner's previous Overview analyses into searchable assistant ses
     sessionId: sessions.page[0]!.id, environment: "live", paginationOpts: page,
   });
   expect(thread.page).toMatchObject([{ question, answer: "Historical answer", status: "complete" }]);
+});
+
+it("enforces workspace rate limits across members and denies subscriptions after membership is revoked", async () => {
+  const { t, member } = await fixture();
+  vi.stubEnv("PLATFORM_ASSISTANT_LIMITS_JSON", '{"workspacePerMinute":1}');
+  const session = await member.mutation(api.workspaceAssistant.send, sendArgs);
+  await member.mutation(api.workspaceAssistant.cancel, { environment: "live", ...session });
+  const coworker = t.withIdentity({ subject: "coworker", org_id: "org" });
+  await expect(coworker.mutation(api.workspaceAssistant.send, { ...sendArgs, requestId: "workspace-rate-limit-test" }))
+    .rejects.toThrow("ASSISTANT_RATE_LIMIT");
+  await t.mutation(internal.users.removeOrgMembership, { clerkUserId: "person", clerkOrgId: "org" });
+  const expectedWorkspace = { clerkOrgId: "org", clerkUserId: "person" };
+  expect(await member.query(api.workspaceAssistant.getSession, {
+    sessionId: session.sessionId, environment: "live", expectedWorkspace,
+  })).toBeNull();
+  expect(await member.query(api.workspaceAssistant.hasAccess, { environment: "live", expectedWorkspace })).toBe(false);
 });

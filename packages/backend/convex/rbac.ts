@@ -11,6 +11,11 @@ export type OrgAccessContext = {
   userId: Id<"users">;
 };
 
+export function findOrgMembership(ctx: AuthDbContext, clerkUserId: string, clerkOrgId: string) {
+  return ctx.db.query("orgMembers").withIndex("by_clerk_user_and_org", (q) =>
+    q.eq("clerkUserId", clerkUserId).eq("clerkOrgId", clerkOrgId)).first();
+}
+
 async function getMembershipContext(ctx: AuthDbContext): Promise<OrgAccessContext> {
   const identity = await ctx.auth.getUserIdentity();
 
@@ -24,12 +29,7 @@ async function getMembershipContext(ctx: AuthDbContext): Promise<OrgAccessContex
     throw new Error("Unauthorized: No active organization context");
   }
 
-  const membership = await ctx.db
-    .query("orgMembers")
-    .withIndex("by_clerk_user_and_org", (q) =>
-      q.eq("clerkUserId", identity.subject).eq("clerkOrgId", clerkOrgId),
-    )
-    .first();
+  const membership = await findOrgMembership(ctx, identity.subject, clerkOrgId);
 
   if (!membership) {
     throw new Error("Unauthorized: Membership not found for active organization");
