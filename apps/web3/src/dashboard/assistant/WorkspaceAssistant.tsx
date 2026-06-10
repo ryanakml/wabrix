@@ -6,6 +6,7 @@ import { api } from '@wabrix/backend/convex/_generated/api';
 import type { MetricKey, Period } from '../overview/metrics';
 
 const functions = api.workspaceAssistant;
+export type AssistantIdentity = NonNullable<FunctionArgs<typeof functions.send>['expectedWorkspace']>;
 export type Environment = FunctionArgs<typeof functions.send>['environment'];
 type Session = NonNullable<FunctionReturnType<typeof functions.getSession>>;
 type Turn = FunctionReturnType<typeof functions.thread>['page'][number];
@@ -69,6 +70,11 @@ const errors: Record<string, string> = {
   ASSISTANT_INVALID_QUESTION: 'Enter a question between 1 and 2,000 characters.',
   ASSISTANT_SESSION_UNAVAILABLE: 'This conversation is unavailable.',
   ASSISTANT_BUSY: 'Finish or stop the current response first.',
+  ASSISTANT_WORKSPACE_CHANGED: 'Your workspace changed. Open the assistant in the active workspace and try again.',
+  ASSISTANT_CONCURRENCY: 'Too many assistant responses are already in progress. Wait a moment and retry.',
+  ASSISTANT_RATE_LIMIT: 'Too many assistant requests in the last minute. Wait a moment and retry.',
+  ASSISTANT_DAILY_LIMIT: 'The assistant has reached its request limit for the last 24 hours. Try again later.',
+  ASSISTANT_UNAVAILABLE: 'Workspace Assistant is temporarily unavailable. Try again later.',
 };
 
 function readPreference(key: string) {
@@ -79,10 +85,10 @@ function writePreference(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* Conversation storage is server-side. */ }
 }
 
-type Scope = { environment: Environment; storageKey?: string; unavailable?: string; days: Period; setDays: (days: Period) => void };
+type Scope = { environment: Environment; expectedWorkspace?: AssistantIdentity; storageKey?: string; unavailable?: string; days: Period; setDays: (days: Period) => void };
 type Pending = { args: SendArgs; createdAt: number; failed?: boolean };
 
-function Controller({ environment, storageKey, unavailable, days, setDays, render }: Scope & {
+function Controller({ environment, expectedWorkspace, storageKey, unavailable, days, setDays, render }: Scope & {
   render: (assistant: Assistant, setTransport: (transport: Transport) => void) => ReactNode;
 }) {
   const [isOpen, setOpen] = useState(() => !!storageKey && readPreference(storageKey + ':open') === '1');
@@ -177,12 +183,12 @@ function Controller({ environment, storageKey, unavailable, days, setDays, rende
       }
       if (waiting && !options?.newSession) return Promise.resolve(false);
       return submit({
-        question: trimmed, environment, sessionId: options?.newSession ? undefined : activeId ?? undefined,
+        question: trimmed, environment, expectedWorkspace, sessionId: options?.newSession ? undefined : activeId ?? undefined,
         requestId: crypto.randomUUID(), days: options?.days ?? days, keys: options?.keys ?? [],
       });
     },
     newChat: async () => {
-      const ok = await operate(async (client) => { setActiveId(await client.newChat({ environment, days })); });
+      const ok = await operate(async (client) => { setActiveId(await client.newChat({ environment, expectedWorkspace, days })); });
       if (!ok && transportRef.current) return;
       if (!ok) setActiveId(null);
       setPending(null);
@@ -194,13 +200,13 @@ function Controller({ environment, storageKey, unavailable, days, setDays, rende
     },
     archive: async (id) => {
       await operate(async (client) => {
-        await client.archive({ environment, sessionId: id });
+        await client.archive({ environment, expectedWorkspace, sessionId: id });
         if (activeId === id) { setPending(null); setActiveId(null); }
       });
     },
     cancel: async (id) => {
       if (activeId) await operate(async (client) => {
-        await client.cancel({ environment, sessionId: activeId, turnId: id as Turn['id'] });
+        await client.cancel({ environment, expectedWorkspace, sessionId: activeId, turnId: id as Turn['id'] });
       });
     },
     retry: async (id) => {
@@ -208,7 +214,7 @@ function Controller({ environment, storageKey, unavailable, days, setDays, rende
         await submit(pending.args);
       } else if (activeId) {
         await operate(async (client) => {
-          await client.retry({ environment, sessionId: activeId, turnId: id as Turn['id'] });
+          await client.retry({ environment, expectedWorkspace, sessionId: activeId, turnId: id as Turn['id'] });
         });
       }
     },
@@ -216,8 +222,8 @@ function Controller({ environment, storageKey, unavailable, days, setDays, rende
   return <Context.Provider value={assistant}>{render(assistant, setTransportRef.current)}</Context.Provider>;
 }
 
-function ConvexTransport({ environment, assistant, receive }: {
-  environment: Environment; assistant: Assistant; receive: (transport: Transport) => void;
+function ConvexTransport({ environment, expectedWorkspace, assistant, receive }: {
+  environment: Environment; expectedWorkspace?: AssistantIdentity; assistant: Assistant; receive: (transport: Transport) => void;
 }) {
   const { activeId, category, historyOpen, search } = assistant;
   const [stableSearch, setStableSearch] = useState(search);
@@ -225,10 +231,10 @@ function ConvexTransport({ environment, assistant, receive }: {
     const debounce = window.setTimeout(() => setStableSearch(search), 180);
     return () => window.clearTimeout(debounce);
   }, [search]);
-  const session = useQuery(functions.getSession, activeId ? { environment, sessionId: activeId } : 'skip');
-  const thread = usePaginatedQuery(functions.thread, session ? { environment, sessionId: session.id } : 'skip', { initialNumItems: 20 });
+  const session = useQuery(functions.getSession, activeId ? { environment, expectedWorkspace, sessionId: activeId } : 'skip');
+  const thread = usePaginatedQuery(functions.thread, session ? { environment, expectedWorkspace, sessionId: session.id } : 'skip', { initialNumItems: 20 });
   const history = usePaginatedQuery(functions.history, historyOpen ? {
-    environment, search: stableSearch,
+    environment, expectedWorkspace, search: stableSearch,
     ...(category === 'analytics' || category === 'guidance' ? { category } : {}),
   } : 'skip', { initialNumItems: 20 });
   const send = useMutation(functions.send);
@@ -243,10 +249,10 @@ function ConvexTransport({ environment, assistant, receive }: {
     let stopped = false;
     void (async () => {
       let cursor: string | null = null;
-      do { cursor = await importHistory({ cursor }); } while (!stopped && cursor !== null);
+      do { cursor = await importHistory({ cursor, expectedWorkspace }); } while (!stopped && cursor !== null);
     })().catch(() => { /* Current conversations remain available on a legacy import error. */ });
     return () => { stopped = true; };
-  }, [environment, historyOpen, importHistory]);
+  }, [environment, expectedWorkspace, historyOpen, importHistory]);
 
   const { results: messages, status: threadStatus, loadMore: loadThread } = thread;
   const { results: sessions, status: historyStatus, loadMore: loadHistory } = history;
@@ -266,7 +272,7 @@ export function WorkspaceAssistantShell({ children, connected = false, ...scope 
   connected?: boolean; children: ReactNode;
 }) {
   return <Controller {...scope} render={(assistant, receive) => <>
-    {connected && <ConvexTransport environment={scope.environment} assistant={assistant} receive={receive} />}
+    {connected && <ConvexTransport environment={scope.environment} expectedWorkspace={scope.expectedWorkspace} assistant={assistant} receive={receive} />}
     {children}
   </>} />;
 }

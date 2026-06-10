@@ -1,5 +1,5 @@
 import React, { useState, useEffect, type ReactNode } from 'react';
-import { useWorkspaceAssistant, type Environment } from './assistant/WorkspaceAssistant';
+import { useWorkspaceAssistant, type AssistantIdentity, type Environment } from './assistant/WorkspaceAssistant';
 import type { NavItem, SettingsTab, UserProfile, Workspace } from './types';
 import { Sidebar } from './components/Sidebar';
 import { WorkspacePopover } from './components/WorkspacePopover';
@@ -22,7 +22,9 @@ export interface DashboardWorkspace {
   environment: Environment;
   orgId?: string;
   seeded?: boolean;
-  assistantIdentity?: string;
+  assistantIdentity?: AssistantIdentity;
+  workspaces?: Workspace[];
+  onSelectWorkspace?: (id: string) => void;
   greetingName?: string;
   overviewControls?: ReactNode;
 }
@@ -70,7 +72,8 @@ export const DashboardRoot: React.FC<{
     { id: 'ws-1', name: 'Foyer', initial: 'F', active: true },
   ]);
 
-  const activeWorkspace = workspaces.find((w) => w.active) || workspaces[0];
+  const visibleWorkspaces = workspace.workspaces?.length ? workspace.workspaces : workspaces;
+  const activeWorkspace = visibleWorkspaces.find((w) => w.active) || visibleWorkspaces[0];
 
   // Modals & Popovers State
   const [isWorkspacePopoverOpen, setIsWorkspacePopoverOpen] = useState(false);
@@ -142,6 +145,10 @@ export const DashboardRoot: React.FC<{
   }, [isDesktop]);
 
   const handleSelectWorkspace = (id: string) => {
+    if (workspace.workspaces?.some((item) => item.id === id) && workspace.onSelectWorkspace) {
+      workspace.onSelectWorkspace(id);
+      return;
+    }
     setWorkspaces((prev) => prev.map((w) => ({ ...w, active: w.id === id })));
   };
 
@@ -213,7 +220,7 @@ export const DashboardRoot: React.FC<{
         isOpen={isWorkspacePopoverOpen}
         onClose={() => setIsWorkspacePopoverOpen(false)}
         user={user}
-        workspaces={workspaces}
+        workspaces={visibleWorkspaces}
         onSelectWorkspace={handleSelectWorkspace}
         onOpenSettings={() => {
           setSettingsTab('general');
