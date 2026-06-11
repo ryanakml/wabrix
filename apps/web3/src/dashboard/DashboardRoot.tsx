@@ -25,6 +25,7 @@ export interface DashboardWorkspace {
   assistantIdentity?: AssistantIdentity;
   workspaces?: Workspace[];
   onSelectWorkspace?: (id: string) => void;
+  onLogout?: () => void;
   greetingName?: string;
   overviewControls?: ReactNode;
 }
@@ -59,7 +60,7 @@ export const DashboardRoot: React.FC<{
     if (hash.includes('#dashboard/home') || hash.includes('#dashboard/overview')) {
       return 'home';
     }
-    return 'inbox';
+    return window.location.pathname === '/dashboard' ? 'home' : 'inbox';
   });
 
   // User & Workspace State
@@ -231,9 +232,9 @@ export const DashboardRoot: React.FC<{
           setIsSettingsOpen(true);
         }}
         onNewWorkspace={() => setIsCreateWorkspaceOpen(true)}
-        onLogout={() => {
+        onLogout={workspace.onLogout ?? (() => {
           alert('Logged out from Foyer session');
-        }}
+        })}
       />
 
       {/* Multi-Island Split Stage (Full-bleed on mobile <768px; crisp floating islands >=768px) */}

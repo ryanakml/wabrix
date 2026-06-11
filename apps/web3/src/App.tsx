@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useOrganizationList, useUser } from '@clerk/clerk-react';
+import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useClerk, useOrganizationList, useUser } from '@clerk/clerk-react';
 import { ConvexProvider, ConvexReactClient, useConvexAuth, useQuery } from 'convex/react';
 import { api } from '@wabrix/backend/convex/_generated/api';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
 import { DashboardRoot, type DashboardWorkspace } from './dashboard/DashboardRoot';
 import { WorkspaceAssistantShell, type Environment } from './dashboard/assistant/WorkspaceAssistant';
+import { AuthEntry, EntryStatus, Redirect, WorkspaceEntry } from './auth/Entry';
+import { authUrl, dashboardDestination, SIGN_IN, SIGN_UP } from './auth/routes';
 import type { Period } from './dashboard/overview/metrics';
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL?.trim();
@@ -13,8 +15,10 @@ const liveClient = convexUrl && clerkKey ? new ConvexReactClient(convexUrl) : un
 const previewUrl = import.meta.env.DEV ? import.meta.env.VITE_OVERVIEW_PREVIEW_URL?.trim() : undefined;
 const seededClient = previewUrl && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/.test(previewUrl)
   ? new ConvexReactClient(previewUrl) : undefined;
-const preview = new URLSearchParams(window.location.search).get('preview');
-const initialEnvironment: Environment = preview === 'demo' ? 'demo' : preview === 'seeded' ? 'seeded' : 'live';
+const url = new URL(window.location.href);
+const authPath = [SIGN_IN, SIGN_UP].find((path) => url.pathname === path || url.pathname.startsWith(path + '/'));
+const preview = url.searchParams.get('preview');
+const initialEnvironment: Environment = preview === 'demo' ? 'demo' : preview === 'seeded' && seededClient ? 'seeded' : 'live';
 
 function Shell({ workspace, unavailable }: { workspace: DashboardWorkspace; unavailable?: string }) {
   const [days, setDays] = useState<Period>(30);
@@ -37,6 +41,7 @@ function Shell({ workspace, unavailable }: { workspace: DashboardWorkspace; unav
 }
 
 function AuthenticatedShell({ environment }: { environment: Environment }) {
+  const { signOut } = useClerk();
   const { isLoaded, isSignedIn, orgId, userId } = useAuth();
   const { user } = useUser();
   const { isAuthenticated, isLoading } = useConvexAuth();
@@ -48,6 +53,14 @@ function AuthenticatedShell({ environment }: { environment: Environment }) {
     id: organization.id, name: organization.name, initial: organization.name[0]?.toUpperCase() || 'W',
     active: organization.id === orgId,
   }));
+  if (environment === 'live') {
+    const destination = dashboardDestination(window.location.href, window.location.origin);
+    if (!isLoaded) return <EntryStatus>Loading sign-in…</EntryStatus>;
+    if (!isSignedIn) return <Redirect to={authUrl(SIGN_IN, destination)} />;
+    if (!expectedWorkspace) return <WorkspaceEntry destination={destination} />;
+    if (isLoading || (isAuthenticated && access === undefined)) return <EntryStatus>Connecting to the workspace…</EntryStatus>;
+    if (!isAuthenticated || !access) return <WorkspaceEntry destination={destination} pendingMembership />;
+  }
   const controls = isLoaded && (isSignedIn ? (
     <OrganizationSwitcher hidePersonal afterSelectOrganizationUrl={window.location.href} />
   ) : (
@@ -59,6 +72,7 @@ function AuthenticatedShell({ environment }: { environment: Environment }) {
     environment, overviewControls: controls, greetingName: user?.firstName ?? undefined,
     orgId: isAuthenticated ? orgId ?? undefined : undefined, seeded: environment === 'seeded',
     assistantIdentity: access ? expectedWorkspace : undefined,
+    onLogout: isSignedIn ? () => void signOut({ redirectUrl: SIGN_IN }) : undefined,
     workspaces: isSignedIn ? workspaces : undefined,
     onSelectWorkspace: setActive ? (id) => { void setActive({ organization: id }); } : undefined,
   }} unavailable={isLoading || (isAuthenticated && orgId && access === undefined) ? 'Connecting to the workspace.'
@@ -66,14 +80,25 @@ function AuthenticatedShell({ environment }: { environment: Environment }) {
 }
 
 export default function App() {
+  if (authPath) {
+    if (!clerkKey || !liveClient) return <EntryStatus>Wabrix sign-in is unavailable.</EntryStatus>;
+    const destination = dashboardDestination(url.searchParams.get('return_to'), url.origin);
+    return <ClerkProvider publishableKey={clerkKey} signInUrl={SIGN_IN} signUpUrl={SIGN_UP}
+      afterSignOutUrl={SIGN_IN}>
+      <AuthEntry signUp={authPath === SIGN_UP} destination={destination} />
+    </ClerkProvider>;
+  }
+
   const client = initialEnvironment === 'seeded' ? seededClient : liveClient;
   if (client && clerkKey) {
-    return <ClerkProvider publishableKey={clerkKey}>
+    return <ClerkProvider publishableKey={clerkKey} signInUrl={SIGN_IN} signUpUrl={SIGN_UP} afterSignOutUrl={SIGN_IN}>
       <ConvexProviderWithClerk client={client} useAuth={useAuth}>
         <AuthenticatedShell environment={initialEnvironment} />
       </ConvexProviderWithClerk>
     </ClerkProvider>;
   }
+  if (initialEnvironment === 'live') return <EntryStatus>Wabrix sign-in is unavailable.</EntryStatus>;
+
   const shell = <Shell workspace={{ environment: initialEnvironment, seeded: !!seededClient && initialEnvironment === 'seeded' }}
     unavailable="Connect and sign in to a workspace to use the assistant." />;
   return client ? <ConvexProvider client={client}>{shell}</ConvexProvider> : shell;
