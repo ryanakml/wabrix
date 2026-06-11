@@ -102,7 +102,7 @@ export function CtaSection() {
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <Link
-                href="/auth/sign-in"
+                href={siteConfig.baseLinks.workspaceSignIn}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
               >
                 Open the demo
