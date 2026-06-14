@@ -153,7 +153,7 @@ export function DemoVideoDialog({ children, videoUrl }: DemoVideoDialogProps) {
             </a>
 
             <Link
-              href={siteConfig.baseLinks.workspaceSignIn}
+              href="/auth/sign-in"
               onClick={() => setIsOpen(false)}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-violet-600 text-white font-medium hover:bg-violet-500 transition-colors shadow-sm"
             >

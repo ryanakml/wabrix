@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ClerkProvider, OrganizationSwitcher, SignInButton, useAuth, useClerk, useOrganizationList, useUser } from '@clerk/clerk-react';
 import { ConvexProvider, ConvexReactClient, useConvexAuth, useQuery } from 'convex/react';
 import { api } from '@wabrix/backend/convex/_generated/api';
@@ -6,7 +6,7 @@ import { ConvexProviderWithClerk } from 'convex/react-clerk';
 import { DashboardRoot, type DashboardWorkspace } from './dashboard/DashboardRoot';
 import { WorkspaceAssistantShell, type Environment } from './dashboard/assistant/WorkspaceAssistant';
 import { AuthEntry, EntryStatus, Redirect, WorkspaceEntry } from './auth/Entry';
-import { authUrl, dashboardDestination, SIGN_IN, SIGN_UP } from './auth/routes';
+import { authUrl, dashboardDestination, LANDING, SIGN_IN, SIGN_UP } from './auth/routes';
 import type { Period } from './dashboard/overview/metrics';
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL?.trim();
@@ -15,7 +15,10 @@ const liveClient = convexUrl && clerkKey ? new ConvexReactClient(convexUrl) : un
 const previewUrl = import.meta.env.DEV ? import.meta.env.VITE_OVERVIEW_PREVIEW_URL?.trim() : undefined;
 const seededClient = previewUrl && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?$/.test(previewUrl)
   ? new ConvexReactClient(previewUrl) : undefined;
+const Landing = lazy(() => import('./landing/Landing'));
 const url = new URL(window.location.href);
+const isLanding = url.pathname === LANDING || url.pathname === LANDING + '/';
+if (isLanding) document.documentElement.dataset.view = 'landing';
 const authPath = [SIGN_IN, SIGN_UP].find((path) => url.pathname === path || url.pathname.startsWith(path + '/'));
 const preview = url.searchParams.get('preview');
 const initialEnvironment: Environment = preview === 'demo' ? 'demo' : preview === 'seeded' && seededClient ? 'seeded' : 'live';
@@ -80,6 +83,9 @@ function AuthenticatedShell({ environment }: { environment: Environment }) {
 }
 
 export default function App() {
+  if (isLanding) return <Suspense fallback={null}><Landing /></Suspense>;
+  if (url.pathname === '/' && url.hash === '#landing') return <Redirect to={LANDING} />;
+
   if (authPath) {
     if (!clerkKey || !liveClient) return <EntryStatus>Wabrix sign-in is unavailable.</EntryStatus>;
     const destination = dashboardDestination(url.searchParams.get('return_to'), url.origin);

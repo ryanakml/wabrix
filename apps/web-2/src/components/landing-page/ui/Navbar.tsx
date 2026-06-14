@@ -67,7 +67,7 @@ export function NavBar() {
             className="hidden h-10 font-semibold sm:block"
           >
             <Link
-              href={siteConfig.baseLinks.workspaceSignIn}
+              href="/auth/sign-in"
               onClick={() => captureAnalyticsEvent("cta_get_started_clicked")}
             >
               Open demo
@@ -109,7 +109,7 @@ export function NavBar() {
           </ul>
           <Button asChild variant="secondary" className="text-lg">
             <Link
-              href={siteConfig.baseLinks.workspaceSignIn}
+              href="/auth/sign-in"
               onClick={() => {
                 setOpen(false)
                 captureAnalyticsEvent("cta_get_started_clicked")
