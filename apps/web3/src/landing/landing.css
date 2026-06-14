@@ -1,0 +1,20 @@
+@keyframes carousel-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-carousel {
+  display: flex;
+  flex-direction: row;
+  width: max-content;
+  will-change: transform;
+  animation: carousel-scroll 35s linear infinite;
+}
+
+.animate-carousel:hover {
+  animation-play-state: paused;
+}

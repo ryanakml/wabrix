@@ -1,3 +1,4 @@
+export const LANDING = '/landing';
 export const SIGN_IN = '/auth/sign-in';
 export const SIGN_UP = '/auth/sign-up';
 export const OVERVIEW = '/dashboard#dashboard/overview';

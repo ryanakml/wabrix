@@ -1,15 +1,3 @@
-function workspaceSignInUrl() {
-  const dashboardOrigin = process.env.NEXT_PUBLIC_WEB3_URL?.trim();
-  if (!dashboardOrigin) return '/auth/sign-in';
-  try {
-    const url = new URL('/auth/sign-in', dashboardOrigin);
-    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) return url.href;
-  } catch {
-    // Keep the existing sign-in route available if the Web3 origin is misconfigured.
-  }
-  return '/auth/sign-in';
-}
-
 export const siteConfig = {
   name: 'Wabrix',
   url: 'https://wabrix.nylo.me',
@@ -25,7 +13,6 @@ export const siteConfig = {
   },
   baseLinks: {
     home: '/',
-    workspaceSignIn: workspaceSignInUrl(),
     docs: '/docs',
     setup: '/docs/setup',
     pricing: '/pricing',

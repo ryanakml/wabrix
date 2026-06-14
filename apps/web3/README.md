@@ -9,7 +9,7 @@ pnpm --filter @wabrix/web3 dev
 pnpm --filter @wabrix/web3 build
 ```
 
-Vite prefers port 5180. Open `/#dashboard/overview` for the Overview or `/` for the Inbox.
+Vite prefers port 5180. Open `/landing` for the landing page, then select **Open workspace** to sign in and reach Overview. `/#landing` also opens the landing page. Existing dashboard links keep their hash routes.
 
 ## Overview data
 

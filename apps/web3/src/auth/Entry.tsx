@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { OrganizationList, SignIn, SignUp, useAuth, useClerk } from '@clerk/clerk-react';
-import { authUrl, SIGN_IN, SIGN_UP } from './routes';
+import { authUrl, LANDING, SIGN_IN, SIGN_UP } from './routes';
 
 export function EntryLayout({ children }: { children: ReactNode }) {
   return (
@@ -26,6 +26,7 @@ export function AuthEntry({ signUp, destination }: { signUp: boolean; destinatio
 
   return (
     <EntryLayout>
+      <a href={LANDING} className="text-sm text-[var(--fg-secondary)] hover:underline">Back to landing</a>
       {signUp ? (
         <SignUp routing="hash" signInUrl={authUrl(SIGN_IN, destination)}
           forceRedirectUrl={destination} signInForceRedirectUrl={destination} />
