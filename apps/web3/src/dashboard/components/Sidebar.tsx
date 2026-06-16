@@ -286,11 +286,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     >
       <div>
         {/* Top Header & Workspace Trigger (Aligned horizontally with main sheet header) */}
-        <div className="h-[48px] mt-2 px-2.5 flex items-center justify-between shrink-0 mb-1">
+        <div className="h-[48px] mt-2 px-2.5 flex items-center justify-between gap-1 shrink-0 mb-1">
           {/* Workspace Monogram & Name */}
           <button
             onClick={onToggleWorkspacePopover}
-            className={`flex items-center gap-2 px-1.5 py-1 rounded-md transition-colors text-left group cursor-pointer ${
+            className={`flex items-center gap-2 min-w-0 px-1.5 py-1 rounded-md transition-colors text-left group cursor-pointer ${
               isWorkspacePopoverOpen
                 ? 'bg-[var(--app-control-hover)]'
                 : 'hover:bg-[var(--app-control-hover-soft)]'
@@ -299,11 +299,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="w-5 h-5 rounded-[5px] bg-[var(--ws-badge-bg)] text-[var(--ws-badge-fg)] font-semibold text-[11px] flex items-center justify-center border border-[var(--ws-badge-border)] shrink-0">
               {activeWorkspace.initial}
             </span>
-            <span className="text-[13px] font-medium text-[var(--fg-primary)] truncate max-w-[95px]">
+            <span className="text-[13px] font-medium text-[var(--fg-primary)] truncate min-w-0 max-w-[95px]">
               {activeWorkspace.name}
             </span>
             <svg
-              className={`w-3.5 h-3.5 text-[var(--fg-muted)] transition-transform duration-150 ${isWorkspacePopoverOpen ? 'rotate-180' : ''}`}
+              className={`w-3.5 h-3.5 shrink-0 text-[var(--fg-muted)] transition-transform duration-150 ${isWorkspacePopoverOpen ? 'rotate-180' : ''}`}
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -313,7 +313,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
 
           {/* Action Icons: Collapse (revealed on sidebar hover, left of Search) & Search (far right) */}
-          <div className="flex items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             {onToggleCollapse && (
               <button
                 onClick={onToggleCollapse}

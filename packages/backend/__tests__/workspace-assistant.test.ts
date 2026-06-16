@@ -294,3 +294,21 @@ it("enforces workspace rate limits across members and denies subscriptions after
   })).toBeNull();
   expect(await member.query(api.workspaceAssistant.hasAccess, { environment: "live", expectedWorkspace })).toBe(false);
 });
+
+it("keeps the Overview demo preference private to the selected workspace membership", async () => {
+  const { t, member } = await fixture();
+  const target = { clerkOrgId: "org", clerkUserId: "person" };
+  const other = { clerkOrgId: "other", clerkUserId: "person" };
+  const coworker = { clerkOrgId: "org", clerkUserId: "coworker" };
+
+  expect(await member.query(api.overviewMetrics.getDemoPreference, target)).toBe(false);
+  await t.mutation(internal.overviewMetrics.setDemoPreference, { ...target, enabled: true });
+  expect(await member.query(api.overviewMetrics.getDemoPreference, target)).toBe(true);
+  expect(await member.query(api.overviewMetrics.getDemoPreference, other)).toBe(false);
+  expect(await t.withIdentity({ subject: "person", org_id: "other" }).query(api.overviewMetrics.getDemoPreference, other)).toBe(false);
+  expect(await t.withIdentity({ subject: "coworker", org_id: "org" }).query(api.overviewMetrics.getDemoPreference, coworker)).toBe(false);
+  expect(await t.query(api.overviewMetrics.getDemoPreference, target)).toBe(false);
+  expect((await member.query(api.overviewMetrics.get, { days: 30 })).metrics.inbound?.value).toBe(0);
+  await t.mutation(internal.overviewMetrics.setDemoPreference, { ...target, enabled: false });
+  expect(await member.query(api.overviewMetrics.getDemoPreference, target)).toBe(false);
+});
