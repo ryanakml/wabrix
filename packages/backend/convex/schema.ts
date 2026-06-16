@@ -29,6 +29,7 @@ export default defineSchema({
     orgId: v.id("organizations"),
     clerkOrgId: v.string(),
     role: v.string(),
+    overviewDemoEnabled: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

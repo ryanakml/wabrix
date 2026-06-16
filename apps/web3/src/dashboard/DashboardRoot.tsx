@@ -192,7 +192,7 @@ export const DashboardRoot: React.FC<{
   };
 
   return (
-    <div className="w-full h-app-shell bg-[var(--app-canvas)] text-[var(--fg-primary)] flex flex-col lg:flex-row overflow-hidden font-sans antialiased selection:bg-[#38bdf8]/30">
+    <div className="w-full h-app-shell bg-[var(--app-canvas)] text-[var(--fg-primary)] flex flex-col lg:flex-row overflow-clip font-sans antialiased selection:bg-[#38bdf8]/30">
       {/* Left Navigation Sidebar (Docked >=1024px, Slide-over Drawer <1024px) */}
       <Sidebar
         mode={isDesktop ? 'docked' : 'drawer'}

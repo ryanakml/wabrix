@@ -9,6 +9,7 @@ export type OrgAccessContext = {
   clerkUserId: string;
   role: string;
   userId: Id<"users">;
+  overviewDemoEnabled?: boolean;
 };
 
 export function findOrgMembership(ctx: AuthDbContext, clerkUserId: string, clerkOrgId: string) {
@@ -41,6 +42,7 @@ async function getMembershipContext(ctx: AuthDbContext): Promise<OrgAccessContex
     clerkUserId: membership.clerkUserId,
     role: membership.role,
     userId: membership.userId,
+    overviewDemoEnabled: membership.overviewDemoEnabled,
   };
 }
 

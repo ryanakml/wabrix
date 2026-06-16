@@ -31,7 +31,7 @@ const messageTime = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeri
 function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string }) {
   const [selectedChat, setSelectedChat] = useState<RecentConversation | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
-  const snapshot = useQuery(api.overviewMetrics.get, { days: props.days });
+  const snapshot = useQuery(api.overviewMetrics.get, props.dataMode === 'live' ? { days: props.days } : 'skip');
   const recent = useQuery(api.dashboard.getOverviewRecentMessagesState, {});
   const thread = useQuery(api.inbox.getInboxConversationThread, selectedChat
     ? { conversationId: selectedChat.conversationId } : 'skip');
@@ -92,7 +92,7 @@ export function ConnectedHomePage({ workspace, ...props }: HomePageProps & { wor
   if (workspace.environment === 'seeded' && workspace.seeded) {
     return <OverviewQueryBoundary fallback={<HomePage {...homeProps} />}><SeededHomePage {...homeProps} /></OverviewQueryBoundary>;
   }
-  if (workspace.environment === 'live' && workspace.orgId) {
+  if (workspace.environment !== 'seeded' && workspace.orgId) {
     return <OverviewQueryBoundary key={workspace.orgId} fallback={<HomePage {...homeProps} />}>
       <WorkspaceHomePage {...homeProps} orgId={workspace.orgId} />
     </OverviewQueryBoundary>;

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import { internalMutation, internalQuery, query, type QueryCtx } from "./_generated/server.js";
-import { requireOrgContext } from "./rbac.js";
+import { findOrgMembership, requireOrgContext } from "./rbac.js";
 import { firstCustomerMessage, hasSentReply, sentStates } from "./lib/overviewConversations.js";
 import { DAY_MS as DAY, type MetricRow as Row, type Period, type Snapshot } from "./lib/overviewContract.js";
 import { OVERVIEW_PREVIEW_END } from "./lib/overviewDemo.js";
@@ -465,6 +465,34 @@ export async function readOverviewMetrics(
 
   return { from, to, metrics };
 }
+
+const demoPreferenceIdentity = { clerkOrgId: v.string(), clerkUserId: v.string() };
+
+export const getDemoPreference = query({
+  args: demoPreferenceIdentity,
+  handler: async (ctx, expected) => {
+    try {
+      const access = await requireOrgContext(ctx);
+      return access.clerkOrgId === expected.clerkOrgId &&
+        access.clerkUserId === expected.clerkUserId && access.overviewDemoEnabled === true;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("Unauthorized:")) return false;
+      throw error;
+    }
+  },
+});
+
+export const setDemoPreference = internalMutation({
+  args: { ...demoPreferenceIdentity, enabled: v.boolean() },
+  handler: async (ctx, { clerkOrgId, clerkUserId, enabled }) => {
+    const membership = await findOrgMembership(ctx, clerkUserId, clerkOrgId);
+    if (!membership) throw new Error("Cannot set a demo preference without a synced workspace membership.");
+    if (membership.overviewDemoEnabled !== enabled) {
+      await ctx.db.patch(membership._id, { overviewDemoEnabled: enabled });
+    }
+    return enabled;
+  },
+});
 
 export const get = query({
   args: { days: overviewPeriod },
