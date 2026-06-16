@@ -196,9 +196,10 @@ it("uses canonical live, seeded and demo metrics, preserving zero, missing and p
   expect(seeded?.metrics.inbound?.value).toBe((await t.query(api.overviewMetrics.getPreview, { days: 7 }))?.metrics.inbound?.value);
 });
 
-it("uses separate platform credentials and reports missing setup and upstream errors without touching Bot BYOK", async () => {
+it("uses platform or fallback Google credentials and reports missing setup and upstream errors without touching Bot BYOK", async () => {
   const { t, member } = await fixture(true);
   vi.stubEnv("PLATFORM_ASSISTANT_GOOGLE_API_KEY", undefined);
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", undefined);
   const { sessionId, turnId } = await member.mutation(api.workspaceAssistant.send, sendArgs);
   const sessionArgs = { environment: "live" as const, sessionId };
   const thread = () => member.query(api.workspaceAssistant.thread, { ...sessionArgs, paginationOpts: page });
@@ -206,7 +207,7 @@ it("uses separate platform credentials and reports missing setup and upstream er
   await t.action(internal.workspaceAssistantAction.generate, { turnId, attempt: 1 });
   expect((await thread()).page[0]).toMatchObject({ status: "failed", error: "Workspace Assistant is temporarily unavailable. Try again later." });
   expect(streamText).not.toHaveBeenCalled();
-  vi.stubEnv("PLATFORM_ASSISTANT_GOOGLE_API_KEY", "isolated-platform-test");
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "shared-google-key-test");
   streamText.mockImplementation(() => ({
     fullStream: (async function* () {
       yield { type: "error", error: new APICallError({ message: "private upstream content", statusCode: 429, url: "https://example.com", requestBodyValues: {} }) };

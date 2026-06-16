@@ -20,6 +20,7 @@ import { SteepComposer } from './common/SteepComposer';
 import { ResponsiveSheet } from './common/ResponsiveSheet';
 import type { useHorizontalResize } from '../hooks/useHorizontalResize';
 import { useViewport } from '../hooks/useViewport';
+import { AssistantMarkdown } from './AssistantMarkdown';
 
 interface AskTriggerButtonProps {
   onClick: () => void;
@@ -417,7 +418,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({ isOpen, on
                         )}
                       </>
                     )}
-                    {t.answer && <p data-testid="assistant-answer" className="text-[var(--fg-body)] whitespace-pre-wrap break-words">{t.answer}</p>}
+                    {t.answer && <AssistantMarkdown content={t.answer} />}
                     {isGenerating && <div className="flex items-center gap-2 text-[11.5px] text-[var(--fg-muted)]">
                       <span role="status">{t.answer ? 'Writing response…' : 'Thinking…'}</span>
                       {session?.activeTurnId === t.id && (
