@@ -11,8 +11,8 @@ import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { useHorizontalResize } from './hooks/useHorizontalResize';
 import { useMobileKeyboardOpen, useViewport } from './hooks/useViewport';
 import { ConnectedHomePage } from './pages/ConnectedHomePage';
+import { ConnectedInboxPage } from './pages/ConnectedInboxPage';
 import { BotStudioPage } from './pages/BotStudioPage';
-import { InboxPage } from './pages/InboxPage';
 import { KnowledgePage } from './pages/KnowledgePage';
 import { ContactsPage } from './pages/ContactsPage';
 import { GatewayPage } from './pages/GatewayPage';
@@ -245,7 +245,8 @@ export const DashboardRoot: React.FC<{
       >
         {isInboxRoute ? (
           /* Live Inbox manages its own 1-island (empty) or 3-island (populated) split */
-          <InboxPage
+          <ConnectedInboxPage
+            workspace={workspace}
             isSidebarOpen={isSidebarOpen}
             onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             {...sharedHeaderChromeProps}
