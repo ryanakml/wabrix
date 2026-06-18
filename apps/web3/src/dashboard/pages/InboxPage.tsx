@@ -34,6 +34,12 @@ import { AutoResizeTextarea } from '../components/common/AutoResizeTextarea';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { SteepModal } from '../components/common/SteepModal';
+import type {
+  InboxLiveBridge,
+  InboxTemplate,
+  InboxThread,
+  ThreadMessage,
+} from './inboxTypes';
 
 export interface InboxPageProps {
   onOpenKnowledge?: () => void;
@@ -48,53 +54,10 @@ export interface InboxPageProps {
   onOpenWorkspace?: () => void;
   onOpenSearch?: () => void;
   onMobileThreadOpenChange?: (isOpen: boolean) => void;
+  liveBridge?: InboxLiveBridge;
 }
 
-interface ThreadMessage {
-  id: string;
-  sender: 'customer' | 'bot' | 'operator' | 'note';
-  text: string;
-  time: string;
-  delivery?: 'Sent' | 'Delivered' | 'Read';
-  voiceNote?: {
-    duration: string;
-    transcript: string;
-  };
-  attachment?: {
-    filename: string;
-    summary: string;
-  };
-  ragTrace?: {
-    source: string;
-    similarity: number;
-    reasoning: string;
-    snippet: string;
-  };
-}
-
-interface InboxThread {
-  id: string;
-  name: string;
-  initials: string;
-  waId: string;
-  country: string;
-  lastTime: string;
-  preview: string;
-  isVoicePreview?: boolean;
-  windowOpen: boolean;
-  windowRemaining: string;
-  handler: 'bot' | 'operator';
-  unread: number;
-  tags: string[];
-  citationDoc: string;
-  copilotSummary?: string;
-  copilotBadge?: { label: string; detail: string };
-  copilotDraft?: string;
-  copilotSources?: number;
-  messages: ThreadMessage[];
-}
-
-const APPROVED_TEMPLATES = [
+const APPROVED_TEMPLATES: InboxTemplate[] = [
   {
     id: 'tmpl-1',
     name: 'order_followup_v2',
@@ -451,11 +414,13 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   onOpenWorkspace,
   onOpenSearch,
   onMobileThreadOpenChange,
+  liveBridge,
 }) => {
   const { isMobile, isDesktop } = useViewport();
 
   // Dual-State: Empty State (State A) vs 3-Island Steep Split Messenger (State B)
-  const [hasData, setHasData] = useState(true);
+  const [localHasData, setLocalHasData] = useState(true);
+  const isLive = Boolean(liveBridge);
 
   // Mobile Master-Detail Drill-Down & Overlay Inspector (<1024px)
   const [mobilePane, setMobilePane] = useState<'list' | 'thread'>('list');
@@ -466,6 +431,12 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   const [selectedId, setSelectedId] = useState<string>('t-nailan');
   const [filterMode, setFilterMode] = useState<'all' | 'open' | 'bot' | 'operator'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const effectiveThreads = liveBridge ? liveBridge.threads : threads;
+  const effectiveSelectedId = liveBridge ? liveBridge.selectedId : selectedId;
+  const templates = liveBridge ? liveBridge.templates : APPROVED_TEMPLATES;
+  const hasData = liveBridge ? liveBridge.loading || effectiveThreads.length > 0 : localHasData;
+  const setHasData = setLocalHasData;
 
   // Right Island (Section 3): Smooth Split State ('closed' | 'details' | 'copilot')
   const [rightPaneMode, setRightPaneMode] = useState<'closed' | 'details' | 'copilot'>(
@@ -523,9 +494,9 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   }, [onMobileThreadOpenChange]);
 
   const activeThread =
-    threads.find((t) => t.id === selectedId) || threads[0];
+    effectiveThreads.find((t) => t.id === effectiveSelectedId) || effectiveThreads[0];
 
-  const filteredThreads = threads.filter((t) => {
+  const filteredThreads = effectiveThreads.filter((t) => {
     if (filterMode === 'open' && !t.windowOpen) return false;
     if (filterMode === 'bot' && t.handler !== 'bot') return false;
     if (filterMode === 'operator' && t.handler !== 'operator') return false;
@@ -569,13 +540,17 @@ export const InboxPage: React.FC<InboxPageProps> = ({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [selectedId, activeThread.messages.length]);
+  }, [effectiveSelectedId, activeThread?.messages.length]);
 
   const handleSelectThread = (id: string) => {
-    setSelectedId(id);
-    setThreads((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t))
-    );
+    if (liveBridge) {
+      liveBridge.onSelectThread(id);
+    } else {
+      setSelectedId(id);
+      setThreads((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t))
+      );
+    }
     setRightPaneMode('details');
     setLastActiveTab('details');
     if (isMobile) {
@@ -584,6 +559,11 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   };
 
   const handleSetHandler = (mode: 'bot' | 'operator') => {
+    if (!activeThread) return;
+    if (liveBridge) {
+      void liveBridge.onSetHandler(activeThread.id, mode);
+      return;
+    }
     setThreads((prev) =>
       prev.map((t) => (t.id === activeThread.id ? { ...t, handler: mode } : t))
     );
@@ -591,7 +571,18 @@ export const InboxPage: React.FC<InboxPageProps> = ({
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!composerText.trim()) return;
+    if (!activeThread || !composerText.trim()) return;
+    const body = composerText.trim();
+
+    if (liveBridge) {
+      setComposerText('');
+      if (composerType === 'note') {
+        void liveBridge.onAddNote(activeThread.id, body);
+      } else {
+        void liveBridge.onSendReply(activeThread.id, body);
+      }
+      return;
+    }
 
     const now = new Date().toLocaleTimeString([], {
       hour: '2-digit',
@@ -602,7 +593,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
     const newMsg: ThreadMessage = {
       id: `msg-${Date.now()}`,
       sender: composerType === 'note' ? 'note' : 'operator',
-      text: composerText.trim(),
+      text: body,
       time: now,
       delivery: composerType === 'reply' ? 'Sent' : undefined,
     };
@@ -615,7 +606,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
               handler: composerType === 'reply' ? 'operator' : t.handler,
               lastTime: now,
               preview:
-                composerType === 'note' ? `Note: ${composerText.trim()}` : composerText.trim(),
+                composerType === 'note' ? `Note: ${body}` : body,
               messages: [...t.messages, newMsg],
             }
           : t
@@ -625,7 +616,11 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   };
 
   const handleSendCopilotDraft = (draftText: string) => {
-    if (!draftText.trim()) return;
+    if (!activeThread || !draftText.trim()) return;
+    if (liveBridge) {
+      void liveBridge.onSendReply(activeThread.id, draftText.trim());
+      return;
+    }
     const now = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -653,8 +648,14 @@ export const InboxPage: React.FC<InboxPageProps> = ({
     );
   };
 
-  const handleSendTemplate = (tmplPreview: string) => {
-    const rendered = tmplPreview.replace('{{name}}', activeThread.name.split(' ')[0]);
+  const handleSendTemplate = (tmpl: InboxTemplate) => {
+    if (!activeThread) return;
+    if (liveBridge) {
+      void liveBridge.onSendTemplate(activeThread.id, tmpl.id);
+      setIsTemplateModalOpen(false);
+      return;
+    }
+    const rendered = tmpl.preview.replace('{{name}}', activeThread.name.split(' ')[0]);
     const now = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -689,7 +690,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
 
   const handleAddTag = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTagInput.trim()) return;
+    if (!activeThread || !newTagInput.trim()) return;
     setThreads((prev) =>
       prev.map((t) =>
         t.id === activeThread.id
@@ -701,10 +702,10 @@ export const InboxPage: React.FC<InboxPageProps> = ({
     setIsAddingTag(false);
   };
 
-  const activeCopilotTurns = threadCopilotTurns[activeThread.id] || [];
+  const activeCopilotTurns = (activeThread ? threadCopilotTurns[activeThread.id] : undefined) || [];
 
   const handleCopilotAsk = (q: string) => {
-    if (!q.trim()) return;
+    if (!activeThread || !q.trim()) return;
     const id = `ack-${Date.now()}`;
     const lower = q.toLowerCase();
 
@@ -766,7 +767,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   // =========================================================================
   // STATE A: PRISTINE EMPTY STATE (1:1 with Steep Placeholder + Ask Island)
   // =========================================================================
-  if (!hasData) {
+  if (!hasData || !activeThread) {
     return (
       <>
         <div className="flex-1 min-w-0 flex flex-col h-full rounded-none border-0 md:rounded-2xl md:border md:border-[var(--edge-sheet)] bg-[var(--app-sheet)] text-[var(--fg-primary)] relative overflow-hidden md:shadow-[var(--shadow-island)] select-none">
@@ -780,15 +781,17 @@ export const InboxPage: React.FC<InboxPageProps> = ({
             onOpenWorkspace={onOpenWorkspace}
             onOpenSearch={onOpenSearch}
             actions={
-              <button
-                type="button"
-                onClick={() => setHasData(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer shrink-0"
-                title="Load live demo state"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden sm:inline">Live demo state</span>
-              </button>
+              !isLive ? (
+                <button
+                  type="button"
+                  onClick={() => setHasData(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer shrink-0"
+                  title="Load live demo state"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Live demo state</span>
+                </button>
+              ) : undefined
             }
           />
 
@@ -801,19 +804,25 @@ export const InboxPage: React.FC<InboxPageProps> = ({
               />
             </div>
             <h2 className="font-serif text-[24px] sm:text-[28px] text-[var(--fg-primary)] font-normal mb-2">
-              Live Inbox
+              {liveBridge?.loading ? 'Loading Live Inbox…' : 'Live Inbox'}
             </h2>
             <p className="text-[var(--fg-muted)] text-[13.5px] sm:text-[14px] leading-relaxed max-w-[380px] mb-6">
-              Real-time WhatsApp customer chats and automated AI responses.
+              {liveBridge?.loading
+                ? 'Syncing WhatsApp conversations from your workspace.'
+                : isLive
+                  ? 'No WhatsApp conversations yet. New inbound messages will appear here in real time.'
+                  : 'Real-time WhatsApp customer chats and automated AI responses.'}
             </p>
-            <button
-              type="button"
-              onClick={() => setHasData(true)}
-              data-touch-target="primary"
-              className="min-h-[44px] md:min-h-0 px-5 py-2 md:px-4 md:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
-            >
-              Simulate chat
-            </button>
+            {!isLive && (
+              <button
+                type="button"
+                onClick={() => setHasData(true)}
+                data-touch-target="primary"
+                className="min-h-[44px] md:min-h-0 px-5 py-2 md:px-4 md:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
+              >
+                Simulate chat
+              </button>
+            )}
           </div>
         </div>
       </>
@@ -897,15 +906,17 @@ export const InboxPage: React.FC<InboxPageProps> = ({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setHasData(false)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover-alt)] transition-colors cursor-pointer shrink-0"
-              title="Switch back to pristine empty state"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Empty state</span>
-            </button>
+            {!isLive && (
+              <button
+                type="button"
+                onClick={() => setHasData(false)}
+                className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover-alt)] transition-colors cursor-pointer shrink-0"
+                title="Switch back to pristine empty state"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Empty state</span>
+              </button>
+            )}
           </header>
         )}
 
@@ -1279,7 +1290,30 @@ export const InboxPage: React.FC<InboxPageProps> = ({
 
         {/* Bottom Steep Composer */}
         <div className="px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-5 md:pb-4 pt-1 shrink-0 relative">
-          {!activeThread.windowOpen ? (
+          {liveBridge?.error && (
+            <div className="mb-2 rounded-xl bg-rose-500/10 border border-rose-500/20 px-3 py-2 text-[12px] text-rose-400">
+              {liveBridge.error}
+            </div>
+          )}
+          {activeThread.optOut && composerType === 'reply' ? (
+            <div className="rounded-2xl bg-[var(--app-card)] border border-[var(--edge-card-mid)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="text-[12.5px]">
+                <span className="font-medium text-[var(--fg-primary)]">
+                  Contact opted out of WhatsApp messages.
+                </span>{' '}
+                <span className="text-[var(--fg-muted)]">
+                  Switch to Internal Note to log team context without messaging the contact.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComposerType('note')}
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[12px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-colors cursor-pointer shrink-0"
+              >
+                Write internal note
+              </button>
+            </div>
+          ) : !activeThread.windowOpen && composerType === 'reply' ? (
             /* Expired 24h Meta Service Window Banner */
             <div className="rounded-2xl bg-[var(--app-card)] border border-[var(--edge-card-mid)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
               <div className="text-[12.5px]">
@@ -1613,6 +1647,77 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                     </span>
                     <span className="text-[var(--fg-primary)]">HMAC Verified</span>
                   </div>
+
+                  {liveBridge && (
+                    <>
+                      {liveBridge.onSetStatus && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--fg-muted)]">Status</span>
+                          <div className="flex items-center p-0.5 rounded-lg bg-[var(--app-card)] border border-[var(--edge-control-subtle)]">
+                            {(['open', 'closed'] as const).map((statusVal) => (
+                              <button
+                                key={statusVal}
+                                type="button"
+                                onClick={() => void liveBridge.onSetStatus?.(activeThread.id, statusVal)}
+                                className={`px-2 py-0.5 rounded-md text-[11px] capitalize cursor-pointer ${
+                                  (activeThread.status ?? 'open') === statusVal
+                                    ? 'bg-[var(--app-pill-active-alt)] text-[var(--fg-primary)]'
+                                    : 'text-[var(--fg-muted)]'
+                                }`}
+                              >
+                                {statusVal}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {liveBridge.onSetHandoff && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--fg-muted)]">Handoff</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void liveBridge.onSetHandoff?.(
+                                activeThread.id,
+                                !activeThread.handoffRequested,
+                              )
+                            }
+                            className={`px-2.5 py-1 rounded-md text-[11px] border cursor-pointer ${
+                              activeThread.handoffRequested
+                                ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                                : 'bg-[var(--app-card)] border-[var(--edge-control-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                            }`}
+                          >
+                            {activeThread.handoffRequested ? 'Requested (clear)' : 'Request handoff'}
+                          </button>
+                        </div>
+                      )}
+
+                      {liveBridge.onAssign && liveBridge.teamMembers.length > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--fg-muted)]">Assignee</span>
+                          <select
+                            value={activeThread.assignedUserId ?? ''}
+                            onChange={(e) =>
+                              void liveBridge.onAssign?.(
+                                activeThread.id,
+                                e.target.value || null,
+                              )
+                            }
+                            className="max-w-[140px] rounded-md bg-[var(--app-card)] border border-[var(--edge-control-subtle)] px-2 py-1 text-[11.5px] text-[var(--fg-primary)] focus:outline-none"
+                          >
+                            <option value="">Unassigned</option>
+                            {liveBridge.teamMembers.map((member) => (
+                              <option key={member.userId} value={member.userId}>
+                                {member.displayName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 {/* Session Tags */}
@@ -1956,7 +2061,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
         cancelAction={{ label: 'Close' }}
       >
         <div className="space-y-3">
-          {APPROVED_TEMPLATES.map((tmpl) => (
+          {templates.map((tmpl) => (
             <div
               key={tmpl.id}
               className="rounded-xl bg-[var(--app-drawer)] border border-[var(--edge-card-soft)] p-4 space-y-2.5"
@@ -1975,7 +2080,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
               </p>
               <button
                 type="button"
-                onClick={() => handleSendTemplate(tmpl.preview)}
+                onClick={() => handleSendTemplate(tmpl)}
                 className="min-h-[44px] sm:min-h-0 px-3.5 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12px] font-medium hover:bg-[var(--action-primary-hover)] cursor-pointer"
               >
                 Send template

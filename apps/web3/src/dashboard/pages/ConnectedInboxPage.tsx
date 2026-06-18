@@ -1,0 +1,281 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery } from 'convex/react';
+import type { GenericId } from 'convex/values';
+import { api } from '@wabrix/backend/convex/_generated/api';
+import type { DashboardWorkspace } from '../DashboardRoot';
+import { InboxPage, type InboxPageProps } from './InboxPage';
+import type { InboxLiveBridge, InboxTemplate, InboxThread, ThreadMessage } from './inboxTypes';
+
+function formatClock(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function getInitials(label: string): string {
+  const parts = label.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+  }
+  return (label.slice(0, 2) || 'WA').toUpperCase();
+}
+
+function inferCountry(waId: string | null): string {
+  if (!waId) return '—';
+  const digits = waId.replace(/\D/g, '');
+  if (digits.startsWith('62')) return 'ID';
+  if (digits.startsWith('65')) return 'SG';
+  if (digits.startsWith('60')) return 'MY';
+  if (digits.startsWith('61')) return 'AU';
+  if (digits.startsWith('44')) return 'UK';
+  if (digits.startsWith('1')) return 'US';
+  return 'WA';
+}
+
+function formatWindowRemaining(expiresAt: number | null | undefined, open: boolean): string {
+  if (!open || !expiresAt) return 'Expired';
+  const remainingMs = Math.max(0, expiresAt - Date.now());
+  const totalMinutes = Math.floor(remainingMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+}
+
+function mapDelivery(
+  state: 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'received',
+): ThreadMessage['delivery'] {
+  switch (state) {
+    case 'queued':
+      return 'Sending';
+    case 'sent':
+      return 'Sent';
+    case 'delivered':
+      return 'Delivered';
+    case 'read':
+      return 'Read';
+    case 'failed':
+      return 'Failed';
+    case 'received':
+      return undefined;
+  }
+}
+
+function LiveInboxPage({
+  orgId: _orgId,
+  ...props
+}: InboxPageProps & { orgId: string }) {
+  const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(undefined);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const queryArgs = selectedConversationId
+    ? { selectedConversationId: selectedConversationId as GenericId<'conversations'> }
+    : {};
+
+  const chat = useQuery(api.inbox.getInboxChatWorkspace, queryArgs);
+  const drawer = useQuery(api.inbox.getInboxConversationDrawerState, queryArgs);
+
+  const setBotPause = useMutation(api.inbox.setConversationBotPause);
+  const sendManualReply = useMutation(api.inbox.sendManualReply);
+  const addConversationNote = useMutation(api.inbox.addConversationNote);
+  const sendTemplateReply = useMutation(api.inbox.sendTemplateReply);
+  const setConversationStatus = useMutation(api.inbox.setConversationStatus);
+  const setConversationHandoff = useMutation(api.inbox.setConversationHandoff);
+  const assignConversation = useMutation(api.inbox.assignConversation);
+
+  const activeId = chat?.selectedConversation?.id ?? chat?.conversations[0]?.id ?? '';
+
+  const threads = useMemo<InboxThread[]>(() => {
+    if (!chat) return [];
+    const selected = chat.selectedConversation;
+    const drawerSelected = drawer?.selectedConversation;
+
+    return chat.conversations.map((summary) => {
+      const isSelected = selected?.id === summary.id;
+      const name = summary.profileName || summary.waId || 'WhatsApp Contact';
+      const detail = isSelected ? drawerSelected : null;
+
+      const mergedMessages: Array<{ sortAt: number; msg: ThreadMessage }> = [];
+      if (isSelected && selected) {
+        for (const m of selected.messages) {
+          const sender: ThreadMessage['sender'] =
+            m.role === 'user' ? 'customer' : m.role === 'assistant' ? 'bot' : 'operator';
+          mergedMessages.push({
+            sortAt: m.createdAt,
+            msg: {
+              id: m.id,
+              sender,
+              text: m.content,
+              time: formatClock(m.createdAt),
+              delivery: sender !== 'customer' ? mapDelivery(m.deliveryState) : undefined,
+              failureMessage: m.failureMessage,
+              voiceNote:
+                m.contentType === 'audio'
+                  ? {
+                      duration: 'Voice note',
+                      transcript: m.mediaTranscript || m.content,
+                      audioUrl: m.audioUrl,
+                    }
+                  : undefined,
+              attachment:
+                m.contentType === 'image' || m.contentType === 'document'
+                  ? {
+                      filename: m.mediaFileName || (m.contentType === 'image' ? 'Image' : 'Document'),
+                      summary: m.mediaTranscript || m.content,
+                      imageUrl: m.imageUrl,
+                    }
+                  : undefined,
+            },
+          });
+        }
+      }
+
+      if (detail?.id === summary.id) {
+        for (const note of detail.notes) {
+          mergedMessages.push({
+            sortAt: note.createdAt,
+            msg: {
+              id: note.id,
+              sender: 'note',
+              text: `${note.authorDisplayName}: ${note.body}`,
+              time: formatClock(note.createdAt),
+            },
+          });
+        }
+      }
+
+      mergedMessages.sort((a, b) => a.sortAt - b.sortAt);
+
+      return {
+        id: summary.id,
+        name,
+        initials: getInitials(name),
+        waId: summary.waId ?? 'Unknown number',
+        country: inferCountry(summary.waId),
+        lastTime: formatClock(summary.lastMessageAt),
+        preview: summary.lastMessagePreview ?? 'No messages yet',
+        windowOpen: isSelected && selected ? selected.serviceWindowOpen : summary.serviceWindowOpen,
+        windowRemaining:
+          detail?.id === summary.id
+            ? formatWindowRemaining(detail.serviceWindowExpiresAt, detail.serviceWindowOpen)
+            : summary.serviceWindowOpen
+              ? 'Active (<24h)'
+              : 'Expired',
+        handler: summary.botPaused ? 'operator' : 'bot',
+        status: summary.status,
+        handoffRequested: summary.handoffRequested,
+        optOut: false,
+        assignedUserId: detail?.id === summary.id ? detail.assignedUserId : null,
+        assignedUserName: summary.assignedUserName,
+        unread: 0,
+        tags: [
+          summary.status === 'closed' ? 'Closed' : 'Open',
+          ...(summary.handoffRequested ? ['Handoff'] : []),
+        ],
+        citationDoc: 'Workspace Knowledge',
+        messages: mergedMessages.map((entry) => entry.msg),
+      };
+    });
+  }, [chat, drawer]);
+
+  const templates = useMemo<InboxTemplate[]>(() => {
+    if (!chat) return [];
+    return chat.templateSuggestions.map((t) => ({
+      id: t.id,
+      name: t.title,
+      category: t.language.toUpperCase(),
+      preview: t.body,
+    }));
+  }, [chat]);
+
+  const runAction = async (fn: () => Promise<unknown>) => {
+    setActionError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Action failed.');
+    }
+  };
+
+  const liveBridge: InboxLiveBridge = {
+    loading: chat === undefined,
+    threads,
+    selectedId: activeId,
+    templates,
+    teamMembers: drawer?.teamMembers ?? [],
+    canManageInbox: chat?.canManageInbox ?? false,
+    error: actionError,
+    onSelectThread: (id) => setSelectedConversationId(id),
+    onSetHandler: async (conversationId, mode) => {
+      await runAction(() =>
+        setBotPause({
+          conversationId: conversationId as GenericId<'conversations'>,
+          botPaused: mode === 'operator',
+        }),
+      );
+    },
+    onSendReply: async (conversationId, body) => {
+      await runAction(() =>
+        sendManualReply({
+          conversationId: conversationId as GenericId<'conversations'>,
+          body,
+        }),
+      );
+    },
+    onAddNote: async (conversationId, body) => {
+      await runAction(() =>
+        addConversationNote({
+          conversationId: conversationId as GenericId<'conversations'>,
+          body,
+        }),
+      );
+    },
+    onSendTemplate: async (conversationId, templateId) => {
+      await runAction(() =>
+        sendTemplateReply({
+          conversationId: conversationId as GenericId<'conversations'>,
+          templateId: templateId as GenericId<'whatsappTemplates'>,
+        }),
+      );
+    },
+    onSetStatus: async (conversationId, status) => {
+      await runAction(() =>
+        setConversationStatus({
+          conversationId: conversationId as GenericId<'conversations'>,
+          status,
+        }),
+      );
+    },
+    onSetHandoff: async (conversationId, handoffRequested) => {
+      await runAction(() =>
+        setConversationHandoff({
+          conversationId: conversationId as GenericId<'conversations'>,
+          handoffRequested,
+        }),
+      );
+    },
+    onAssign: async (conversationId, assignedUserId) => {
+      await runAction(() =>
+        assignConversation({
+          conversationId: conversationId as GenericId<'conversations'>,
+          assignedUserId: assignedUserId
+            ? (assignedUserId as GenericId<'users'>)
+            : undefined,
+        }),
+      );
+    },
+  };
+
+  return <InboxPage {...props} liveBridge={liveBridge} />;
+}
+
+export function ConnectedInboxPage({
+  workspace,
+  ...props
+}: InboxPageProps & { workspace: DashboardWorkspace }) {
+  if (workspace.environment === 'live' && workspace.orgId) {
+    return <LiveInboxPage {...props} orgId={workspace.orgId} />;
+  }
+  return <InboxPage {...props} />;
+}
