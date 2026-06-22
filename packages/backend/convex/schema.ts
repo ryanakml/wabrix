@@ -100,8 +100,10 @@ export default defineSchema({
     archivedAt: v.optional(v.number()),
     activeTurnId: v.optional(v.id("assistantTurns")),
     legacyAnalysisId: v.optional(v.id("overviewAnalysisSessions")),
+    conversationId: v.optional(v.id("conversations")),
   })
     .index("by_owner_scope_environment", ["organizationId", "userId", "scope", "environment", "archivedAt", "updatedAt"])
+    .index("by_owner_conversation", ["organizationId", "userId", "scope", "conversationId", "archivedAt"])
     .index("by_legacy_analysis", ["legacyAnalysisId"])
     .searchIndex("search_history", {
       searchField: "searchText",
