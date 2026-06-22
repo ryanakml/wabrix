@@ -1330,6 +1330,34 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                 Write internal note
               </button>
             </div>
+          ) : activeThread.handler === 'bot' && composerType === 'reply' ? (
+            <div className="rounded-2xl bg-[var(--app-card)] border border-[var(--edge-card-mid)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+              <div className="text-[12.5px]">
+                <span className="font-medium text-[var(--fg-primary)]">
+                  AI Bot is handling this chat.
+                </span>{' '}
+                <span className="text-[var(--fg-muted)]">
+                  Take over to send a WhatsApp reply, or switch to Internal Note.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setComposerType('note')}
+                  className="min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[12px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-colors cursor-pointer"
+                >
+                  Internal note
+                </button>
+                <button
+                  type="button"
+                  data-touch-target="primary"
+                  onClick={() => handleSetHandler('operator')}
+                  className="min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12px] font-medium hover:bg-[var(--action-primary-hover)] transition-colors cursor-pointer"
+                >
+                  Take over
+                </button>
+              </div>
+            </div>
           ) : !activeThread.windowOpen && composerType === 'reply' ? (
             /* Expired 24h Meta Service Window Banner */
             <div className="rounded-2xl bg-[var(--app-card)] border border-[var(--edge-card-mid)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
@@ -1829,97 +1857,102 @@ export const InboxPage: React.FC<InboxPageProps> = ({
               /* Intercom-Grade AI Copilot View Adapted to Steep */
               <>
                 <div className="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-4 text-[12.5px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!isDesktop) setIsOverlayInspectorOpen(false);
-                      onOpenKnowledge?.();
-                    }}
-                    className="w-full text-left text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] flex items-center justify-between transition-colors cursor-pointer group"
-                  >
-                    <span className="truncate">
-                      Read thread, searched Knowledge Base
-                    </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint-alt)] group-hover:text-[var(--fg-primary)] shrink-0" />
-                  </button>
-
-                  {/* Section: What happened */}
-                  <div className="space-y-2">
-                    <h4 className="text-[13px] font-semibold text-[var(--fg-primary)]">
-                      What happened
-                    </h4>
-                    <p className="text-[var(--fg-secondary)] text-[12px] leading-relaxed select-text">
-                      {activeThread.copilotSummary ||
-                        `${activeThread.name} is in active conversation. Meta 24-hour service window is ${activeThread.windowRemaining} remaining.`}
-                    </p>
-                    {activeThread.copilotBadge && (
-                      <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[var(--inbox-copilot-badge-bg)] border border-[var(--inbox-copilot-badge-border)] text-[11.5px]">
-                        <span className="font-medium text-[var(--inbox-copilot-badge-label)]">
-                          {activeThread.copilotBadge.label}
+                  {!isLive && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isDesktop) setIsOverlayInspectorOpen(false);
+                          onOpenKnowledge?.();
+                        }}
+                        className="w-full text-left text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] flex items-center justify-between transition-colors cursor-pointer group"
+                      >
+                        <span className="truncate">
+                          Read thread, searched Knowledge Base
                         </span>
-                        <span className="text-[var(--inbox-copilot-badge-detail)]">
-                          {activeThread.copilotBadge.detail}
-                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint-alt)] group-hover:text-[var(--fg-primary)] shrink-0" />
+                      </button>
+
+                      {/* Section: What happened */}
+                      <div className="space-y-2">
+                        <h4 className="text-[13px] font-semibold text-[var(--fg-primary)]">
+                          What happened
+                        </h4>
+                        <p className="text-[var(--fg-secondary)] text-[12px] leading-relaxed select-text">
+                          {activeThread.copilotSummary ||
+                            `${activeThread.name} is in active conversation. Meta 24-hour service window is ${activeThread.windowRemaining} remaining.`}
+                        </p>
+                        {activeThread.copilotBadge && (
+                          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[var(--inbox-copilot-badge-bg)] border border-[var(--inbox-copilot-badge-border)] text-[11.5px]">
+                            <span className="font-medium text-[var(--inbox-copilot-badge-label)]">
+                              {activeThread.copilotBadge.label}
+                            </span>
+                            <span className="text-[var(--inbox-copilot-badge-detail)]">
+                              {activeThread.copilotBadge.detail}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
 
-                  {/* Section: Draft reply */}
-                  <div className="space-y-2 pt-1">
-                    <h4 className="text-[13px] font-semibold text-[var(--fg-primary)]">
-                      Draft reply
-                    </h4>
-                    <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-card-copilot)] p-3.5 space-y-3 shadow-[var(--shadow-dropdown)]">
-                      <p className="text-[var(--fg-body)] text-[12.5px] leading-relaxed select-text">
-                        {activeThread.copilotDraft ||
-                          `Halo ${activeThread.name.split(' ')[0]}, terima kasih telah menghubungi kami. Tim kami siap membantu kebutuhan Anda.`}
-                      </p>
+                      {/* Section: Draft reply */}
+                      <div className="space-y-2 pt-1">
+                        <h4 className="text-[13px] font-semibold text-[var(--fg-primary)]">
+                          Draft reply
+                        </h4>
+                        <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-card-copilot)] p-3.5 space-y-3 shadow-[var(--shadow-dropdown)]">
+                          <p className="text-[var(--fg-body)] text-[12.5px] leading-relaxed select-text">
+                            {activeThread.copilotDraft ||
+                              `Halo ${activeThread.name.split(' ')[0]}, terima kasih telah menghubungi kami. Tim kami siap membantu kebutuhan Anda.`}
+                          </p>
 
-                      {/* Card Footer: Sources count + Edit icon + Send CTA */}
-                      <div className="flex items-center justify-between pt-1 border-t border-[var(--edge-card-soft)]">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
-                          <BookOpen className="w-3 h-3 text-[var(--inbox-copilot-badge-label)]" />
-                          <span>
-                            {activeThread.copilotSources || 2} sources
-                          </span>
-                        </div>
+                          {/* Card Footer: Sources count + Edit icon + Send CTA */}
+                          <div className="flex items-center justify-between pt-1 border-t border-[var(--edge-card-soft)]">
+                            <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
+                              <BookOpen className="w-3 h-3 text-[var(--inbox-copilot-badge-label)]" />
+                              <span>
+                                {activeThread.copilotSources || 2} sources
+                              </span>
+                            </div>
 
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setComposerType('reply');
-                              setComposerText(activeThread.copilotDraft || '');
-                              if (!isDesktop) setIsOverlayInspectorOpen(false);
-                            }}
-                            className="p-2 md:p-1.5 rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-btn-muted)] transition-colors cursor-pointer"
-                            title="Edit in composer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleSendCopilotDraft(
-                                activeThread.copilotDraft ||
-                                  `Halo ${activeThread.name.split(' ')[0]}, siap kami bantu!`
-                              );
-                              if (!isDesktop) setIsOverlayInspectorOpen(false);
-                            }}
-                            className="px-3 py-1.5 rounded-full bg-[var(--inbox-cta-blue)] hover:bg-[var(--inbox-cta-blue-hover)] text-white text-[11.5px] font-medium transition-colors cursor-pointer shadow-md"
-                          >
-                            Send to {activeThread.name.split(' ')[0]}
-                          </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeThread.handler === 'bot') handleSetHandler('operator');
+                                  setComposerType('reply');
+                                  setComposerText(activeThread.copilotDraft || '');
+                                  if (!isDesktop) setIsOverlayInspectorOpen(false);
+                                }}
+                                className="p-2 md:p-1.5 rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-btn-muted)] transition-colors cursor-pointer"
+                                title="Edit in composer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleSendCopilotDraft(
+                                    activeThread.copilotDraft ||
+                                      `Halo ${activeThread.name.split(' ')[0]}, siap kami bantu!`
+                                  );
+                                  if (!isDesktop) setIsOverlayInspectorOpen(false);
+                                }}
+                                className="px-3 py-1.5 rounded-full bg-[var(--inbox-cta-blue)] hover:bg-[var(--inbox-cta-blue-hover)] text-white text-[11.5px] font-medium transition-colors cursor-pointer shadow-md"
+                              >
+                                Send to {activeThread.name.split(' ')[0]}
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
+                    </>
+                  )}
 
-                  {/* Conversational Q&A turns */}
+                  {/* Conversational Q&A turns (or Clean Empty State in Live Mode) */}
                   {activeCopilotTurns.length > 0 ? (
-                    <div className="pt-2 space-y-3 border-t border-[var(--edge-stage)]">
+                    <div className={isLive ? 'space-y-3.5' : 'pt-2 space-y-3 border-t border-[var(--edge-stage)]'}>
                       <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted-alt)]">
-                        <span>Thread Q&amp;A history ({activeCopilotTurns.length})</span>
+                        <span>Thread Copilot ({activeCopilotTurns.length})</span>
                         <button
                           type="button"
                           onClick={handleClearThreadCopilot}
@@ -1932,7 +1965,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                         const isCopilotGenerating = t.status === 'queued' || t.status === 'streaming';
                         const canCopilotRetry = t.status === 'failed' || t.status === 'cancelled';
                         return (
-                          <div key={t.id} className="space-y-2">
+                          <div key={t.id} className="space-y-2.5">
                             <div className="flex justify-end">
                               <div className="px-3 py-1.5 rounded-xl bg-[var(--app-bubble-user)] text-[var(--fg-primary)] max-w-[88%] text-[12px]">
                                 {t.q}
@@ -1977,26 +2010,76 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                               </button>
                             )}
                             {t.draft && (
-                              <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-modal)] p-3 space-y-2">
-                                <p className="text-[var(--fg-secondary)] text-[11.5px] whitespace-pre-wrap">
+                              <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-card-copilot)] p-3.5 space-y-3 shadow-[var(--shadow-dropdown)]">
+                                <div className="text-[11px] font-semibold text-[var(--fg-primary)]">
+                                  Draft reply
+                                </div>
+                                <p className="text-[var(--fg-body)] text-[12px] leading-relaxed whitespace-pre-wrap select-text">
                                   {t.draft}
                                 </p>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setComposerType('reply');
-                                    setComposerText(t.draft || '');
-                                    if (!isDesktop) setIsOverlayInspectorOpen(false);
-                                  }}
-                                  className="px-2.5 py-1 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[11px] font-medium hover:bg-[var(--action-primary-hover)] cursor-pointer"
-                                >
-                                  Insert into composer
-                                </button>
+                                <div className="flex items-center justify-between pt-1.5 border-t border-[var(--edge-card-soft)]">
+                                  <span className="text-[10.5px] text-[var(--fg-muted)]">
+                                    {activeThread.handler === 'bot' ? 'Sending pauses AI Bot' : 'Ready to send'}
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (activeThread.handler === 'bot') handleSetHandler('operator');
+                                        setComposerType('reply');
+                                        setComposerText(t.draft || '');
+                                        if (!isDesktop) setIsOverlayInspectorOpen(false);
+                                      }}
+                                      className="p-2 md:p-1.5 rounded-md text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-btn-muted)] transition-colors cursor-pointer"
+                                      title="Edit in composer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    {activeThread.windowOpen && !activeThread.optOut && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          handleSendCopilotDraft(t.draft || '');
+                                          if (!isDesktop) setIsOverlayInspectorOpen(false);
+                                        }}
+                                        className="px-3 py-1 rounded-full bg-[var(--inbox-cta-blue)] hover:bg-[var(--inbox-cta-blue-hover)] text-white text-[11px] font-medium transition-colors cursor-pointer shadow-md"
+                                      >
+                                        Send to {activeThread.name.split(' ')[0]}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
                             )}
                           </div>
                         );
                       })}
+                    </div>
+                  ) : isLive ? (
+                    <div className="pt-8 px-1">
+                      <h3 className="text-[14px] font-semibold text-[var(--fg-primary)] mb-1">
+                        How can I help?
+                      </h3>
+                      <p className="text-[12px] text-[var(--fg-muted)] mb-4 leading-relaxed">
+                        Ask about {activeThread.name.split(' ')[0]}’s conversation or generate a draft on demand.
+                      </p>
+                      <div className="space-y-2.5">
+                        {[
+                          'Summarize what happened and draft a reply',
+                          'Summarize customer issue and SLA',
+                          'Draft an alternative polite response',
+                        ].map((prompt) => (
+                          <button
+                            key={prompt}
+                            type="button"
+                            onClick={() => handleCopilotAsk(prompt)}
+                            className="w-full flex items-start gap-2.5 text-left py-1 text-[12px] text-[var(--fg-body-soft)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer group"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-[var(--sparkle-accent)] shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
+                            <span>{prompt}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : (
                     <div className="pt-2 flex flex-wrap gap-1.5">

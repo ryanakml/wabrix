@@ -273,12 +273,19 @@ function LiveInboxPage({
       );
     },
     onSendReply: async (conversationId, body) => {
-      await runAction(() =>
-        sendManualReply({
+      const target = threads.find((t) => t.id === conversationId);
+      await runAction(async () => {
+        if (target?.handler === 'bot') {
+          await setBotPause({
+            conversationId: conversationId as GenericId<'conversations'>,
+            botPaused: true,
+          });
+        }
+        await sendManualReply({
           conversationId: conversationId as GenericId<'conversations'>,
           body,
-        }),
-      );
+        });
+      });
     },
     onAddNote: async (conversationId, body) => {
       await runAction(() =>
