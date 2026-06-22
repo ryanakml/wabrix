@@ -62,6 +62,12 @@ function mapDelivery(
   }
 }
 
+function extractDraftBlock(answer: string): string | undefined {
+  const match = answer.match(/```draft\s*\n([\s\S]*?)```/i);
+  const text = match?.[1]?.trim();
+  return text || undefined;
+}
+
 function LiveInboxPage({
   orgId: _orgId,
   ...props
@@ -83,8 +89,16 @@ function LiveInboxPage({
   const setConversationStatus = useMutation(api.inbox.setConversationStatus);
   const setConversationHandoff = useMutation(api.inbox.setConversationHandoff);
   const assignConversation = useMutation(api.inbox.assignConversation);
+  const copilotSend = useMutation(api.inboxCopilot.send);
+  const copilotCancel = useMutation(api.inboxCopilot.cancel);
+  const copilotRetry = useMutation(api.inboxCopilot.retry);
+  const copilotClear = useMutation(api.inboxCopilot.clear);
 
   const activeId = chat?.selectedConversation?.id ?? chat?.conversations[0]?.id ?? '';
+  const copilotThread = useQuery(
+    api.inboxCopilot.thread,
+    activeId ? { conversationId: activeId as GenericId<'conversations'> } : 'skip',
+  );
 
   const threads = useMemo<InboxThread[]>(() => {
     if (!chat) return [];
@@ -206,6 +220,49 @@ function LiveInboxPage({
     teamMembers: drawer?.teamMembers ?? [],
     canManageInbox: chat?.canManageInbox ?? false,
     error: actionError,
+    copilot: {
+      turns: (copilotThread?.turns ?? []).map((t) => ({
+        id: t.id,
+        q: t.question,
+        a: t.answer,
+        draft: t.status === 'complete' ? extractDraftBlock(t.answer) : undefined,
+        status: t.status,
+        error: t.error,
+      })),
+      activeTurnId: copilotThread?.activeTurnId ?? null,
+      onAsk: async (conversationId, question) => {
+        await runAction(() =>
+          copilotSend({
+            conversationId: conversationId as GenericId<'conversations'>,
+            question,
+            requestId: crypto.randomUUID(),
+          }),
+        );
+      },
+      onCancel: async (conversationId, turnId) => {
+        await runAction(() =>
+          copilotCancel({
+            conversationId: conversationId as GenericId<'conversations'>,
+            turnId: turnId as GenericId<'assistantTurns'>,
+          }),
+        );
+      },
+      onRetry: async (conversationId, turnId) => {
+        await runAction(() =>
+          copilotRetry({
+            conversationId: conversationId as GenericId<'conversations'>,
+            turnId: turnId as GenericId<'assistantTurns'>,
+          }),
+        );
+      },
+      onClear: async (conversationId) => {
+        await runAction(() =>
+          copilotClear({
+            conversationId: conversationId as GenericId<'conversations'>,
+          }),
+        );
+      },
+    },
     onSelectThread: (id) => setSelectedConversationId(id),
     onSetHandler: async (conversationId, mode) => {
       await runAction(() =>

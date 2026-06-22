@@ -34,7 +34,9 @@ import { AutoResizeTextarea } from '../components/common/AutoResizeTextarea';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { SteepModal } from '../components/common/SteepModal';
+import { AssistantMarkdown } from '../components/AssistantMarkdown';
 import type {
+  InboxCopilotTurn,
   InboxLiveBridge,
   InboxTemplate,
   InboxThread,
@@ -702,10 +704,20 @@ export const InboxPage: React.FC<InboxPageProps> = ({
     setIsAddingTag(false);
   };
 
-  const activeCopilotTurns = (activeThread ? threadCopilotTurns[activeThread.id] : undefined) || [];
+  const activeCopilotTurns: InboxCopilotTurn[] = liveBridge?.copilot
+    ? liveBridge.copilot.turns
+    : (activeThread ? threadCopilotTurns[activeThread.id] : undefined) || [];
+
+  const copilotBusy = Boolean(liveBridge?.copilot?.activeTurnId);
 
   const handleCopilotAsk = (q: string) => {
-    if (!activeThread || !q.trim()) return;
+    if (!activeThread || !q.trim() || copilotBusy) return;
+    if (liveBridge?.copilot) {
+      const text = q.trim();
+      setCopilotInput('');
+      void liveBridge.copilot.onAsk(activeThread.id, text);
+      return;
+    }
     const id = `ack-${Date.now()}`;
     const lower = q.toLowerCase();
 
@@ -758,6 +770,11 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   };
 
   const handleClearThreadCopilot = () => {
+    if (!activeThread) return;
+    if (liveBridge?.copilot) {
+      void liveBridge.copilot.onClear(activeThread.id);
+      return;
+    }
     setThreadCopilotTurns((prev) => ({
       ...prev,
       [activeThread.id]: [],
@@ -1911,36 +1928,75 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                           Reset
                         </button>
                       </div>
-                      {activeCopilotTurns.map((t) => (
-                        <div key={t.id} className="space-y-2">
-                          <div className="flex justify-end">
-                            <div className="px-3 py-1.5 rounded-xl bg-[var(--app-bubble-user)] text-[var(--fg-primary)] max-w-[88%] text-[12px]">
-                              {t.q}
+                      {activeCopilotTurns.map((t) => {
+                        const isCopilotGenerating = t.status === 'queued' || t.status === 'streaming';
+                        const canCopilotRetry = t.status === 'failed' || t.status === 'cancelled';
+                        return (
+                          <div key={t.id} className="space-y-2">
+                            <div className="flex justify-end">
+                              <div className="px-3 py-1.5 rounded-xl bg-[var(--app-bubble-user)] text-[var(--fg-primary)] max-w-[88%] text-[12px]">
+                                {t.q}
+                              </div>
                             </div>
-                          </div>
-                          <p className="text-[var(--fg-body)] text-[12px] leading-relaxed">
-                            {t.a}
-                          </p>
-                          {t.draft && (
-                            <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-modal)] p-3 space-y-2">
-                              <p className="text-[var(--fg-secondary)] text-[11.5px]">
-                                {t.draft}
+                            {t.a && (
+                              <div className="text-[12px]">
+                                <AssistantMarkdown content={t.a} />
+                              </div>
+                            )}
+                            {isCopilotGenerating && (
+                              <div className="flex items-center gap-2 text-[11px] text-[var(--fg-muted)]">
+                                <span role="status">{t.a ? 'Writing response…' : 'Thinking…'}</span>
+                                {liveBridge?.copilot && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void liveBridge.copilot?.onCancel(activeThread.id, t.id)}
+                                    className="rounded px-1.5 py-0.5 hover:bg-[var(--app-header-hover-alt)] hover:text-[var(--fg-primary)] cursor-pointer"
+                                  >
+                                    Stop
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {t.error && (
+                              <p role="status" className="text-[11.5px] text-[var(--fg-muted)]">
+                                {t.error}
                               </p>
+                            )}
+                            {t.status === 'cancelled' && (
+                              <p role="status" className="text-[11.5px] text-[var(--fg-muted)]">
+                                Response stopped
+                              </p>
+                            )}
+                            {canCopilotRetry && liveBridge?.copilot && !copilotBusy && (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setComposerType('reply');
-                                  setComposerText(t.draft || '');
-                                  if (!isDesktop) setIsOverlayInspectorOpen(false);
-                                }}
-                                className="px-2.5 py-1 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[11px] font-medium hover:bg-[var(--action-primary-hover)] cursor-pointer"
+                                onClick={() => void liveBridge.copilot?.onRetry(activeThread.id, t.id)}
+                                className="rounded px-2 py-0.5 text-[11px] text-[var(--fg-primary)] hover:bg-[var(--app-header-hover-alt)] cursor-pointer"
                               >
-                                Insert into composer
+                                Retry response
                               </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                            )}
+                            {t.draft && (
+                              <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-modal)] p-3 space-y-2">
+                                <p className="text-[var(--fg-secondary)] text-[11.5px] whitespace-pre-wrap">
+                                  {t.draft}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setComposerType('reply');
+                                    setComposerText(t.draft || '');
+                                    if (!isDesktop) setIsOverlayInspectorOpen(false);
+                                  }}
+                                  className="px-2.5 py-1 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[11px] font-medium hover:bg-[var(--action-primary-hover)] cursor-pointer"
+                                >
+                                  Insert into composer
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="pt-2 flex flex-wrap gap-1.5">
@@ -1982,7 +2038,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                     />
                     <button
                       type="submit"
-                      disabled={!copilotInput.trim()}
+                      disabled={!copilotInput.trim() || copilotBusy}
                       className={`w-10 h-10 md:w-6 md:h-6 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                         copilotInput.trim()
                           ? 'bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] hover:bg-[var(--action-primary-hover)]'

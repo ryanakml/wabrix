@@ -63,6 +63,24 @@ export interface InboxTeamMember {
   displayName: string;
 }
 
+export interface InboxCopilotTurn {
+  id: string;
+  q: string;
+  a: string;
+  draft?: string;
+  status?: 'queued' | 'streaming' | 'complete' | 'failed' | 'cancelled';
+  error?: string | null;
+}
+
+export interface InboxCopilotBridge {
+  turns: InboxCopilotTurn[];
+  activeTurnId: string | null;
+  onAsk: (conversationId: string, question: string) => Promise<void>;
+  onCancel: (conversationId: string, turnId: string) => Promise<void>;
+  onRetry: (conversationId: string, turnId: string) => Promise<void>;
+  onClear: (conversationId: string) => Promise<void>;
+}
+
 export interface InboxLiveBridge {
   loading: boolean;
   threads: InboxThread[];
@@ -71,6 +89,7 @@ export interface InboxLiveBridge {
   teamMembers: InboxTeamMember[];
   canManageInbox: boolean;
   error: string | null;
+  copilot?: InboxCopilotBridge;
   onSelectThread: (id: string) => void;
   onSetHandler: (conversationId: string, mode: 'bot' | 'operator') => Promise<void>;
   onSendReply: (conversationId: string, body: string) => Promise<void>;
