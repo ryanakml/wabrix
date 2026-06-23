@@ -1096,6 +1096,36 @@ export const InboxPage: React.FC<InboxPageProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Bot / Operator Handler Segmented Toggle */}
+            <div
+              className="flex items-center p-0.5 rounded-lg bg-[var(--app-card)] border border-[var(--edge-card-inner)] text-[11.5px]"
+              role="group"
+              aria-label="Conversation handler"
+            >
+              <button
+                type="button"
+                onClick={() => handleSetHandler('bot')}
+                className={`px-2.5 py-1 md:py-0.5 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  activeThread.handler === 'bot'
+                    ? 'bg-[var(--app-seg-active-btn)] text-[var(--fg-primary)] font-medium'
+                    : 'text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                }`}
+              >
+                AI Bot
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetHandler('operator')}
+                className={`px-2.5 py-1 md:py-0.5 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  activeThread.handler === 'operator'
+                    ? 'bg-[var(--app-seg-active-btn)] text-[var(--fg-primary)] font-medium'
+                    : 'text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
+                }`}
+              >
+                Operator
+              </button>
+            </div>
+
             {/* Info Button: Opens Overlay Inspector (<1024px) or Toggles Side Pane (>=1024px) */}
             <button
               type="button"
@@ -1648,39 +1678,6 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                         ? `${activeThread.windowRemaining} left`
                         : 'Expired'}
                     </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2.5 text-[var(--fg-muted)]">
-                      <span className="w-4 h-4 rounded-full bg-[var(--app-chip)] text-[9.5px] font-bold flex items-center justify-center text-[var(--fg-icon-alt)]">
-                        T
-                      </span>
-                      Handler
-                    </span>
-                    <div className="flex items-center p-0.5 rounded-lg bg-[var(--app-card)] border border-[var(--edge-card-inner)] text-[11.5px]">
-                      <button
-                        type="button"
-                        onClick={() => handleSetHandler('bot')}
-                        className={`px-2.5 py-1 md:py-0.5 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                          activeThread.handler === 'bot'
-                            ? 'bg-[var(--app-seg-active-btn)] text-[var(--fg-primary)] font-medium'
-                            : 'text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
-                        }`}
-                      >
-                        AI Bot
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSetHandler('operator')}
-                        className={`px-2.5 py-1 md:py-0.5 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                          activeThread.handler === 'operator'
-                            ? 'bg-[var(--app-seg-active-btn)] text-[var(--fg-primary)] font-medium'
-                            : 'text-[var(--fg-muted)] hover:text-[var(--fg-primary)]'
-                        }`}
-                      >
-                        Operator
-                      </button>
-                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
