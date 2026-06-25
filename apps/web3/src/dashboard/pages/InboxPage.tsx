@@ -99,15 +99,6 @@ const INITIAL_THREADS: InboxThread[] = [
     unread: 0,
     tags: ['Reseller', 'ID Market'],
     citationDoc: 'store-sop-2026.pdf · §2.1',
-    copilotSummary:
-      'Nailan sent a 14s voice note asking about skincare reseller bundling stock and today’s same-day dispatch cutoff via J&T Express.',
-    copilotBadge: {
-      label: 'SOP §2.1',
-      detail: 'Fulfillment cutoff 14:00 WIB',
-    },
-    copilotDraft:
-      'Halo Kak Nailan! Paket bundling reseller ready stock di gudang kami. Pemesanan sebelum pukul 14.00 WIB langsung dikirim hari ini via J&T Express.',
-    copilotSources: 2,
     messages: [
       {
         id: 'm-1',
@@ -462,13 +453,6 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   const [threadCopilotTurns, setThreadCopilotTurns] = useState<
     Record<string, { id: string; q: string; a: string; draft?: string }[]>
   >({
-    't-nailan': [
-      {
-        id: 'cp-n1',
-        q: 'Cek apakah pesanan reseller ini bisa dikirim hari ini?',
-        a: 'Berdasarkan store-sop-2026.pdf §2.1, fulfillment cutoff adalah 14:00 WIB. Karena inquiry masuk pukul 14:41 WIB, draf konfirmasi disiapkan untuk pengiriman gelombang sore J&T Express.',
-      },
-    ],
     't-sarah': [
       {
         id: 'cp-s1',
