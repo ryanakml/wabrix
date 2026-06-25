@@ -26,6 +26,7 @@ import {
   Info,
   Edit3,
   BookOpen,
+  Lock,
 } from 'lucide-react';
 import { WindowCountdownBar } from '../components/WindowCountdownBar';
 import { useHorizontalResize } from '../hooks/useHorizontalResize';
@@ -1360,34 +1361,6 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                 Write internal note
               </button>
             </div>
-          ) : activeThread.handler === 'bot' && composerType === 'reply' ? (
-            <div className="rounded-2xl bg-[var(--app-card)] border border-[var(--edge-card-mid)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-              <div className="text-[12.5px]">
-                <span className="font-medium text-[var(--fg-primary)]">
-                  AI Bot is handling this chat.
-                </span>{' '}
-                <span className="text-[var(--fg-muted)]">
-                  Take over to send a WhatsApp reply, or switch to Internal Note.
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setComposerType('note')}
-                  className="min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[12px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-colors cursor-pointer"
-                >
-                  Internal note
-                </button>
-                <button
-                  type="button"
-                  data-touch-target="primary"
-                  onClick={() => handleSetHandler('operator')}
-                  className="min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12px] font-medium hover:bg-[var(--action-primary-hover)] transition-colors cursor-pointer"
-                >
-                  Take over
-                </button>
-              </div>
-            </div>
           ) : !activeThread.windowOpen && composerType === 'reply' ? (
             /* Expired 24h Meta Service Window Banner */
             <div className="rounded-2xl bg-[var(--app-card)] border border-[var(--edge-card-mid)] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
@@ -1477,7 +1450,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                   </button>
                 </div>
 
-                {composerType !== 'note' && (
+                {composerType !== 'note' && activeThread.handler !== 'bot' && (
                   <div className="flex items-center gap-3 text-[11.5px] text-[var(--fg-muted)] shrink-0">
                     <button
                       type="button"
@@ -1504,25 +1477,41 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                 )}
               </div>
 
-              <AutoResizeTextarea
-                value={composerText}
-                onChange={setComposerText}
-                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
-                onSubmit={() => {
-                  if (composerText.trim()) {
-                    handleSendMessage({ preventDefault: () => {} } as React.FormEvent);
-                  }
-                }}
-                placeholder={
-                  composerType === 'note'
-                    ? 'Leave a private note for your support team...'
-                    : `Message ${activeThread.name}...`
-                }
-                maxHeight={140}
-                className="text-[16px] md:text-[13.5px] text-[var(--fg-primary)] placeholder-[var(--fg-muted-alt)]"
-              />
+              {composerType === 'reply' && activeThread.handler === 'bot' ? (
+                <div className="py-2 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-[12.5px] text-[var(--fg-muted)] min-w-0">
+                    <Lock className="w-3.5 h-3.5 shrink-0 text-[var(--fg-muted-alt)]" />
+                    <span className="truncate">AI Bot is handling this conversation</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSetHandler('operator')}
+                    className="px-3 py-1 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[11.5px] font-medium hover:bg-[var(--action-primary-hover)] transition-colors cursor-pointer shrink-0"
+                  >
+                    Unlock to reply
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <AutoResizeTextarea
+                    value={composerText}
+                    onChange={setComposerText}
+                    onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest' })}
+                    onSubmit={() => {
+                      if (composerText.trim()) {
+                        handleSendMessage({ preventDefault: () => {} } as React.FormEvent);
+                      }
+                    }}
+                    placeholder={
+                      composerType === 'note'
+                        ? 'Leave a private note for your support team...'
+                        : `Message ${activeThread.name}...`
+                    }
+                    maxHeight={140}
+                    className="text-[16px] md:text-[13.5px] text-[var(--fg-primary)] placeholder-[var(--fg-muted-alt)]"
+                  />
 
-              <div className="flex items-center justify-between pt-2 md:pt-2.5">
+                  <div className="flex items-center justify-between pt-2 md:pt-2.5">
                 <div className="flex items-center gap-1 md:gap-3 text-[var(--fg-muted-alt)]">
                   <button
                     type="button"
@@ -1564,6 +1553,8 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                   <ArrowUp className="w-4 h-4 md:w-3.5 md:h-3.5" />
                 </button>
               </div>
+              </>
+              )}
             </form>
           )}
         </div>
