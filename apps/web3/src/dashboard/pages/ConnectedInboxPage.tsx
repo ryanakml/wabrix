@@ -338,7 +338,11 @@ export function ConnectedInboxPage({
   workspace,
   ...props
 }: InboxPageProps & { workspace: DashboardWorkspace }) {
-  if (workspace.environment === 'live' && workspace.orgId) {
+  const previewParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('preview')
+      : null;
+  if (previewParam !== 'demo' && previewParam !== 'seeded' && !workspace.seeded && workspace.orgId) {
     return <LiveInboxPage {...props} orgId={workspace.orgId} />;
   }
   return <InboxPage {...props} />;
