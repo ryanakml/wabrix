@@ -83,6 +83,7 @@ export interface InboxCopilotBridge {
 
 export interface InboxLiveBridge {
   loading: boolean;
+  threadLoading?: boolean;
   threads: InboxThread[];
   selectedId: string;
   templates: InboxTemplate[];

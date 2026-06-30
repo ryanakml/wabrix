@@ -537,9 +537,9 @@ export const InboxPage: React.FC<InboxPageProps> = ({
       setThreads((prev) =>
         prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t))
       );
+      setRightPaneMode('details');
+      setLastActiveTab('details');
     }
-    setRightPaneMode('details');
-    setLastActiveTab('details');
     if (isMobile) {
       setMobilePane('thread');
     }
@@ -1161,6 +1161,12 @@ export const InboxPage: React.FC<InboxPageProps> = ({
               Meta Cloud API v23.0 · End-to-end webhook verified
             </span>
           </div>
+
+          {liveBridge?.threadLoading && activeThread.messages.length === 0 && (
+            <div className="py-10 text-center text-[12px] text-[var(--fg-muted)]">
+              Syncing messages…
+            </div>
+          )}
 
           {activeThread.messages.map((msg) => {
             if (msg.sender === 'note') {

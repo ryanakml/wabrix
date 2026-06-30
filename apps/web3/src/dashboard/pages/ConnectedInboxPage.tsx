@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import type { GenericId } from 'convex/values';
 import { api } from '@wabrix/backend/convex/_generated/api';
 import type { DashboardWorkspace } from '../DashboardRoot';
 import { InboxPage, type InboxPageProps } from './InboxPage';
-import type { InboxLiveBridge, InboxTemplate, InboxThread, ThreadMessage } from './inboxTypes';
+import type { InboxCopilotTurn, InboxLiveBridge, InboxTemplate, InboxThread, ThreadMessage } from './inboxTypes';
 
 function formatClock(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -75,12 +75,64 @@ function LiveInboxPage({
   const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(undefined);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const queryArgs = selectedConversationId
-    ? { selectedConversationId: selectedConversationId as GenericId<'conversations'> }
-    : {};
+  // Keep the conversation list & templates on a stable {} query so switching threads never clears the 3-island shell.
+  const chat = useQuery(api.inbox.getInboxChatWorkspace, {});
 
-  const chat = useQuery(api.inbox.getInboxChatWorkspace, queryArgs);
-  const drawer = useQuery(api.inbox.getInboxConversationDrawerState, queryArgs);
+  const activeId = useMemo(() => {
+    if (!chat?.conversations.length) return '';
+    if (selectedConversationId && chat.conversations.some((c) => c.id === selectedConversationId)) {
+      return selectedConversationId;
+    }
+    return chat.selectedConversation?.id ?? chat.conversations[0]?.id ?? '';
+  }, [chat, selectedConversationId]);
+
+  const activeThreadQuery = useQuery(
+    api.inbox.getInboxConversationThread,
+    activeId ? { conversationId: activeId as GenericId<'conversations'> } : 'skip',
+  );
+  const drawerQuery = useQuery(
+    api.inbox.getInboxConversationDrawerState,
+    activeId ? { selectedConversationId: activeId as GenericId<'conversations'> } : 'skip',
+  );
+  const copilotQuery = useQuery(
+    api.inboxCopilot.thread,
+    activeId ? { conversationId: activeId as GenericId<'conversations'> } : 'skip',
+  );
+
+  type ThreadPayload = NonNullable<NonNullable<typeof activeThreadQuery>['conversation']>;
+  type DrawerPayload = NonNullable<typeof drawerQuery>;
+  type CopilotPayload = NonNullable<typeof copilotQuery>;
+
+  const [threadCache, setThreadCache] = useState<Record<string, ThreadPayload>>({});
+  const [drawerCache, setDrawerCache] = useState<Record<string, DrawerPayload>>({});
+  const [copilotCache, setCopilotCache] = useState<Record<string, CopilotPayload>>({});
+
+  useEffect(() => {
+    const initial = chat?.selectedConversation;
+    if (initial) {
+      setThreadCache((prev) => (prev[initial.id] ? prev : { ...prev, [initial.id]: initial }));
+    }
+  }, [chat?.selectedConversation]);
+
+  useEffect(() => {
+    const conv = activeThreadQuery?.conversation;
+    if (conv) {
+      setThreadCache((prev) => ({ ...prev, [conv.id]: conv }));
+    }
+  }, [activeThreadQuery?.conversation]);
+
+  useEffect(() => {
+    const convId = drawerQuery?.selectedConversation?.id;
+    if (drawerQuery && convId) {
+      setDrawerCache((prev) => ({ ...prev, [convId]: drawerQuery }));
+    }
+  }, [drawerQuery]);
+
+  useEffect(() => {
+    if (activeId && copilotQuery) {
+      setCopilotCache((prev) => ({ ...prev, [activeId]: copilotQuery }));
+    }
+  }, [activeId, copilotQuery]);
 
   const setBotPause = useMutation(api.inbox.setConversationBotPause);
   const sendManualReply = useMutation(api.inbox.sendManualReply);
@@ -94,25 +146,33 @@ function LiveInboxPage({
   const copilotRetry = useMutation(api.inboxCopilot.retry);
   const copilotClear = useMutation(api.inboxCopilot.clear);
 
-  const activeId = chat?.selectedConversation?.id ?? chat?.conversations[0]?.id ?? '';
-  const copilotThread = useQuery(
-    api.inboxCopilot.thread,
-    activeId ? { conversationId: activeId as GenericId<'conversations'> } : 'skip',
-  );
+  const activeThreadCore =
+    (activeThreadQuery?.conversation?.id === activeId ? activeThreadQuery.conversation : undefined) ??
+    (chat?.selectedConversation?.id === activeId ? chat.selectedConversation : undefined) ??
+    (activeId ? threadCache[activeId] : undefined);
+
+  const activeDrawer =
+    (drawerQuery?.selectedConversation?.id === activeId ? drawerQuery : undefined) ??
+    (activeId ? drawerCache[activeId] : undefined);
+
+  const activeCopilot = copilotQuery ?? (activeId ? copilotCache[activeId] : undefined);
 
   const threads = useMemo<InboxThread[]>(() => {
     if (!chat) return [];
-    const selected = chat.selectedConversation;
-    const drawerSelected = drawer?.selectedConversation;
 
     return chat.conversations.map((summary) => {
-      const isSelected = selected?.id === summary.id;
+      const cachedCore =
+        (summary.id === activeId ? activeThreadCore : undefined) ??
+        (chat.selectedConversation?.id === summary.id ? chat.selectedConversation : undefined) ??
+        threadCache[summary.id];
+      const detail =
+        (summary.id === activeId ? activeDrawer?.selectedConversation : undefined) ??
+        drawerCache[summary.id]?.selectedConversation;
       const name = summary.profileName || summary.waId || 'WhatsApp Contact';
-      const detail = isSelected ? drawerSelected : null;
 
       const mergedMessages: Array<{ sortAt: number; msg: ThreadMessage }> = [];
-      if (isSelected && selected) {
-        for (const m of selected.messages) {
+      if (cachedCore) {
+        for (const m of cachedCore.messages) {
           const sender: ThreadMessage['sender'] =
             m.role === 'user' ? 'customer' : m.role === 'assistant' ? 'bot' : 'operator';
           mergedMessages.push({
@@ -169,7 +229,7 @@ function LiveInboxPage({
         country: inferCountry(summary.waId),
         lastTime: formatClock(summary.lastMessageAt),
         preview: summary.lastMessagePreview ?? 'No messages yet',
-        windowOpen: isSelected && selected ? selected.serviceWindowOpen : summary.serviceWindowOpen,
+        windowOpen: cachedCore ? cachedCore.serviceWindowOpen : summary.serviceWindowOpen,
         windowRemaining:
           detail?.id === summary.id
             ? formatWindowRemaining(detail.serviceWindowExpiresAt, detail.serviceWindowOpen)
@@ -191,7 +251,7 @@ function LiveInboxPage({
         messages: mergedMessages.map((entry) => entry.msg),
       };
     });
-  }, [chat, drawer]);
+  }, [chat, activeId, activeThreadCore, activeDrawer, threadCache, drawerCache]);
 
   const templates = useMemo<InboxTemplate[]>(() => {
     if (!chat) return [];
@@ -214,14 +274,15 @@ function LiveInboxPage({
 
   const liveBridge: InboxLiveBridge = {
     loading: chat === undefined,
+    threadLoading: Boolean(activeId) && !activeThreadCore,
     threads,
     selectedId: activeId,
     templates,
-    teamMembers: drawer?.teamMembers ?? [],
+    teamMembers: activeDrawer?.teamMembers ?? [],
     canManageInbox: chat?.canManageInbox ?? false,
     error: actionError,
     copilot: {
-      turns: (copilotThread?.turns ?? []).map((t) => {
+      turns: (activeCopilot?.turns ?? []).map((t): InboxCopilotTurn => {
         const draft = t.status === 'complete' ? extractDraftBlock(t.answer) : undefined;
         const cleanAnswer = draft
           ? t.answer.replace(/```draft\s*\n[\s\S]*?```/gi, '').trim()
@@ -235,7 +296,7 @@ function LiveInboxPage({
           error: t.error,
         };
       }),
-      activeTurnId: copilotThread?.activeTurnId ?? null,
+      activeTurnId: activeCopilot?.activeTurnId ?? null,
       onAsk: async (conversationId, question) => {
         await runAction(() =>
           copilotSend({
