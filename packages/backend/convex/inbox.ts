@@ -461,6 +461,7 @@ async function buildSelectedConversationDetails(
       status: selectedConversation.status,
       profileName: selectedContact?.profileName ?? null,
       waId: selectedContact?.waId ?? null,
+      optOut: selectedContact?.optOut ?? false,
       assignedUserId: selectedConversation.assignedUserId ?? null,
       assignedUserName: selectedConversation.assignedUserName ?? null,
       botPaused: selectedConversation.botPaused,

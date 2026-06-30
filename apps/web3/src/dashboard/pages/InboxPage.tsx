@@ -1267,8 +1267,17 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                       <span>{isBot ? 'AI Bot ·' : 'Operator ·'}</span>
                     )}
                     <span>{msg.time}</span>
-                    {msg.delivery && <span>· {msg.delivery}</span>}
+                    {msg.delivery && (
+                      <span className={msg.delivery === 'Failed' ? 'text-rose-400 font-medium' : undefined}>
+                        · {msg.delivery}
+                      </span>
+                    )}
                   </div>
+                  {msg.delivery === 'Failed' && msg.failureMessage && (
+                    <div className="mt-1 text-right text-[10.5px] text-rose-400">
+                      {msg.failureMessage}
+                    </div>
+                  )}
                 </div>
 
                 {/* Steep AI Collapsible Grounding & Reasoning Trace */}

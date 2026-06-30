@@ -179,7 +179,7 @@ function LiveInboxPage({
         handler: summary.botPaused ? 'operator' : 'bot',
         status: summary.status,
         handoffRequested: summary.handoffRequested,
-        optOut: false,
+        optOut: detail?.id === summary.id ? detail.optOut : false,
         assignedUserId: detail?.id === summary.id ? detail.assignedUserId : null,
         assignedUserName: summary.assignedUserName,
         unread: 0,
@@ -221,14 +221,20 @@ function LiveInboxPage({
     canManageInbox: chat?.canManageInbox ?? false,
     error: actionError,
     copilot: {
-      turns: (copilotThread?.turns ?? []).map((t) => ({
-        id: t.id,
-        q: t.question,
-        a: t.answer,
-        draft: t.status === 'complete' ? extractDraftBlock(t.answer) : undefined,
-        status: t.status,
-        error: t.error,
-      })),
+      turns: (copilotThread?.turns ?? []).map((t) => {
+        const draft = t.status === 'complete' ? extractDraftBlock(t.answer) : undefined;
+        const cleanAnswer = draft
+          ? t.answer.replace(/```draft\s*\n[\s\S]*?```/gi, '').trim()
+          : t.answer;
+        return {
+          id: t.id,
+          q: t.question,
+          a: cleanAnswer,
+          draft,
+          status: t.status,
+          error: t.error,
+        };
+      }),
       activeTurnId: copilotThread?.activeTurnId ?? null,
       onAsk: async (conversationId, question) => {
         await runAction(() =>
