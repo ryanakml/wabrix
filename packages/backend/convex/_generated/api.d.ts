@@ -17,6 +17,7 @@ import type * as inbound from "../inbound.js";
 import type * as inbox from "../inbox.js";
 import type * as inboxCopilot from "../inboxCopilot.js";
 import type * as inboxCopilotAction from "../inboxCopilotAction.js";
+import type * as inboxSeed from "../inboxSeed.js";
 import type * as knowledge from "../knowledge.js";
 import type * as knowledgeActions from "../knowledgeActions.js";
 import type * as lib_aiCost from "../lib/aiCost.js";
@@ -70,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   inbox: typeof inbox;
   inboxCopilot: typeof inboxCopilot;
   inboxCopilotAction: typeof inboxCopilotAction;
+  inboxSeed: typeof inboxSeed;
   knowledge: typeof knowledge;
   knowledgeActions: typeof knowledgeActions;
   "lib/aiCost": typeof lib_aiCost;
