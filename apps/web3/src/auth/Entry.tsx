@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { OrganizationList, SignIn, SignUp, useAuth, useClerk } from '@clerk/clerk-react';
 import { authUrl, LANDING, SIGN_IN, SIGN_UP } from './routes';
+import SpinnerBars from '../dashboard/components/common/SpinnerBars';
 
 export function EntryLayout({ children }: { children: ReactNode }) {
   return (
@@ -11,7 +12,14 @@ export function EntryLayout({ children }: { children: ReactNode }) {
 }
 
 export function EntryStatus({ children }: { children: ReactNode }) {
-  return <EntryLayout><p role="status" className="text-sm text-[var(--fg-secondary)]">{children}</p></EntryLayout>;
+  return (
+    <EntryLayout>
+      <div className="flex flex-col items-center gap-3 text-[var(--fg-secondary)]">
+        <SpinnerBars />
+        <p role="status" className="text-sm text-[var(--fg-secondary)]">{children}</p>
+      </div>
+    </EntryLayout>
+  );
 }
 
 export function Redirect({ to }: { to: string }) {

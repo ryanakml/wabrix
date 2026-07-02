@@ -68,19 +68,52 @@ function extractDraftBlock(answer: string): string | undefined {
   return text || undefined;
 }
 
+type OrgSnapshot = {
+  selectedId?: string;
+  chat?: any;
+  threadCache: Record<string, any>;
+  drawerCache: Record<string, any>;
+  copilotCache: Record<string, any>;
+};
+
+const orgInboxSnapshots = new Map<string, OrgSnapshot>();
+
+function getOrgSnapshot(orgId: string): OrgSnapshot {
+  let snap = orgInboxSnapshots.get(orgId);
+  if (!snap) {
+    snap = { threadCache: {}, drawerCache: {}, copilotCache: {} };
+    orgInboxSnapshots.set(orgId, snap);
+  }
+  return snap;
+}
+
 function LiveInboxPage({
-  orgId: _orgId,
+  orgId,
   ...props
 }: InboxPageProps & { orgId: string }) {
-  const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(undefined);
+  const snap = getOrgSnapshot(orgId);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(
+    () => snap.selectedId,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Keep the conversation list & templates on a stable {} query so switching threads never clears the 3-island shell.
-  const chat = useQuery(api.inbox.getInboxChatWorkspace, {});
+  const liveChat = useQuery(api.inbox.getInboxChatWorkspace, {});
+  const chat = liveChat ?? (snap.chat as typeof liveChat);
+
+  useEffect(() => {
+    if (liveChat) {
+      getOrgSnapshot(orgId).chat = liveChat;
+    }
+  }, [orgId, liveChat]);
+
+  useEffect(() => {
+    getOrgSnapshot(orgId).selectedId = selectedConversationId;
+  }, [orgId, selectedConversationId]);
 
   const activeId = useMemo(() => {
     if (!chat?.conversations.length) return '';
-    if (selectedConversationId && chat.conversations.some((c) => c.id === selectedConversationId)) {
+    if (selectedConversationId && chat.conversations.some((c: any) => c.id === selectedConversationId)) {
       return selectedConversationId;
     }
     return chat.selectedConversation?.id ?? chat.conversations[0]?.id ?? '';
@@ -103,36 +136,59 @@ function LiveInboxPage({
   type DrawerPayload = NonNullable<typeof drawerQuery>;
   type CopilotPayload = NonNullable<typeof copilotQuery>;
 
-  const [threadCache, setThreadCache] = useState<Record<string, ThreadPayload>>({});
-  const [drawerCache, setDrawerCache] = useState<Record<string, DrawerPayload>>({});
-  const [copilotCache, setCopilotCache] = useState<Record<string, CopilotPayload>>({});
+  const [threadCache, setThreadCache] = useState<Record<string, ThreadPayload>>(
+    () => snap.threadCache,
+  );
+  const [drawerCache, setDrawerCache] = useState<Record<string, DrawerPayload>>(
+    () => snap.drawerCache,
+  );
+  const [copilotCache, setCopilotCache] = useState<Record<string, CopilotPayload>>(
+    () => snap.copilotCache,
+  );
 
   useEffect(() => {
     const initial = chat?.selectedConversation;
     if (initial) {
-      setThreadCache((prev) => (prev[initial.id] ? prev : { ...prev, [initial.id]: initial }));
+      setThreadCache((prev) => {
+        if (prev[initial.id]) return prev;
+        const next = { ...prev, [initial.id]: initial };
+        getOrgSnapshot(orgId).threadCache = next;
+        return next;
+      });
     }
-  }, [chat?.selectedConversation]);
+  }, [orgId, chat?.selectedConversation]);
 
   useEffect(() => {
     const conv = activeThreadQuery?.conversation;
     if (conv) {
-      setThreadCache((prev) => ({ ...prev, [conv.id]: conv }));
+      setThreadCache((prev) => {
+        const next = { ...prev, [conv.id]: conv };
+        getOrgSnapshot(orgId).threadCache = next;
+        return next;
+      });
     }
-  }, [activeThreadQuery?.conversation]);
+  }, [orgId, activeThreadQuery?.conversation]);
 
   useEffect(() => {
     const convId = drawerQuery?.selectedConversation?.id;
     if (drawerQuery && convId) {
-      setDrawerCache((prev) => ({ ...prev, [convId]: drawerQuery }));
+      setDrawerCache((prev) => {
+        const next = { ...prev, [convId]: drawerQuery };
+        getOrgSnapshot(orgId).drawerCache = next;
+        return next;
+      });
     }
-  }, [drawerQuery]);
+  }, [orgId, drawerQuery]);
 
   useEffect(() => {
     if (activeId && copilotQuery) {
-      setCopilotCache((prev) => ({ ...prev, [activeId]: copilotQuery }));
+      setCopilotCache((prev) => {
+        const next = { ...prev, [activeId]: copilotQuery };
+        getOrgSnapshot(orgId).copilotCache = next;
+        return next;
+      });
     }
-  }, [activeId, copilotQuery]);
+  }, [orgId, activeId, copilotQuery]);
 
   const setBotPause = useMutation(api.inbox.setConversationBotPause);
   const sendManualReply = useMutation(api.inbox.sendManualReply);
