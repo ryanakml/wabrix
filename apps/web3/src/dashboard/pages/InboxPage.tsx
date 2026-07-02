@@ -35,6 +35,7 @@ import { AutoResizeTextarea } from '../components/common/AutoResizeTextarea';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { SteepModal } from '../components/common/SteepModal';
+import SpinnerBars from '../components/common/SpinnerBars';
 import { AssistantMarkdown } from '../components/AssistantMarkdown';
 import type {
   InboxCopilotTurn,
@@ -798,32 +799,41 @@ export const InboxPage: React.FC<InboxPageProps> = ({
           />
 
           <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
-            <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
-              <img
-                src="/assets/steep/ill-team-space-dark-DjhrdkYm.png"
-                alt="Live Inbox"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <h2 className="font-serif text-[24px] sm:text-[28px] text-[var(--fg-primary)] font-normal mb-2">
-              {liveBridge?.loading ? 'Loading Live Inbox…' : 'Live Inbox'}
-            </h2>
-            <p className="text-[var(--fg-muted)] text-[13.5px] sm:text-[14px] leading-relaxed max-w-[380px] mb-6">
-              {liveBridge?.loading
-                ? 'Syncing WhatsApp conversations from your workspace.'
-                : isLive
-                  ? 'No WhatsApp conversations yet. New inbound messages will appear here in real time.'
-                  : 'Real-time WhatsApp customer chats and automated AI responses.'}
-            </p>
-            {!isLive && (
-              <button
-                type="button"
-                onClick={() => setHasData(true)}
-                data-touch-target="primary"
-                className="min-h-[44px] md:min-h-0 px-5 py-2 md:px-4 md:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
-              >
-                Simulate chat
-              </button>
+            {liveBridge?.loading ? (
+              <div className="flex flex-col items-center gap-3">
+                <SpinnerBars />
+                <p className="text-[var(--fg-muted)] text-[13px]">
+                  Syncing WhatsApp conversations…
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
+                  <img
+                    src="/assets/steep/ill-team-space-dark-DjhrdkYm.png"
+                    alt="Live Inbox"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <h2 className="font-serif text-[24px] sm:text-[28px] text-[var(--fg-primary)] font-normal mb-2">
+                  Live Inbox
+                </h2>
+                <p className="text-[var(--fg-muted)] text-[13.5px] sm:text-[14px] leading-relaxed max-w-[380px] mb-6">
+                  {isLive
+                    ? 'No WhatsApp conversations yet. New inbound messages will appear here in real time.'
+                    : 'Real-time WhatsApp customer chats and automated AI responses.'}
+                </p>
+                {!isLive && (
+                  <button
+                    type="button"
+                    onClick={() => setHasData(true)}
+                    data-touch-target="primary"
+                    className="min-h-[44px] md:min-h-0 px-5 py-2 md:px-4 md:py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
+                  >
+                    Simulate chat
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -1163,8 +1173,8 @@ export const InboxPage: React.FC<InboxPageProps> = ({
           </div>
 
           {liveBridge?.threadLoading && activeThread.messages.length === 0 && (
-            <div className="py-10 text-center text-[12px] text-[var(--fg-muted)]">
-              Syncing messages…
+            <div className="py-10 flex justify-center">
+              <SpinnerBars label="Syncing messages…" />
             </div>
           )}
 

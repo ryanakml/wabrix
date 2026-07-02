@@ -8,6 +8,7 @@ import { Calendar, ChevronDown, HelpCircle, MessageSquare, RotateCcw, Sparkles, 
 import { SteepComposer } from '../components/common/SteepComposer';
 import { SteepDropdown } from '../components/common/SteepDropdown';
 import { PageHeader } from '../components/common/PageHeader';
+import SpinnerBars from '../components/common/SpinnerBars';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { MetricDetail, NeedsAttention, OverviewBento, type MetricSelection } from '../overview/OverviewBento';
 import { demoSnapshot } from '../overview/demo';
@@ -257,7 +258,7 @@ export function HomePage({
                 <div className="relative lg:col-span-4 pt-1">
                   <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent chats</h3>
                   {recentChatsLoading
-                    ? <p role="status" className="text-[12px] text-[var(--fg-muted-alt)]">Loading recent chats…</p>
+                    ? <SpinnerBars label="Loading recent chats…" className="py-2" />
                     : recentChats.length === 0 && <p className="text-[12px] text-[var(--fg-muted-alt)]">No recent chats yet</p>}
                   <div className="space-y-1">
                     {recentChats.map((chat) => (
