@@ -256,6 +256,7 @@ function LiveInboxPage({
                       imageUrl: m.imageUrl,
                     }
                   : undefined,
+              ragTrace: m.ragTrace ?? undefined,
             },
           });
         }
@@ -338,16 +339,20 @@ function LiveInboxPage({
     canManageInbox: chat?.canManageInbox ?? false,
     error: actionError,
     copilot: {
-      turns: (activeCopilot?.turns ?? []).map((t): InboxCopilotTurn => {
+      turns: (activeCopilot?.turns ?? []).map((t: any): InboxCopilotTurn => {
         const draft = t.status === 'complete' ? extractDraftBlock(t.answer) : undefined;
         const cleanAnswer = draft
           ? t.answer.replace(/```draft\s*\n[\s\S]*?```/gi, '').trim()
           : t.answer;
+        const sources = Array.isArray(t.evidence)
+          ? t.evidence.map((e: { tool: string }) => e.tool)
+          : [];
         return {
           id: t.id,
           q: t.question,
           a: cleanAnswer,
           draft,
+          sources,
           status: t.status,
           error: t.error,
         };

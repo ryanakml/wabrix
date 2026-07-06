@@ -16,30 +16,14 @@ import {
   Check,
   Clock,
   Hash,
+  Trash2,
 } from 'lucide-react';
 import { SteepModal } from '../components/common/SteepModal';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
+import SpinnerBars from '../components/common/SpinnerBars';
 import { useViewport } from '../hooks/useViewport';
-
-interface KnowledgeDoc {
-  id: string;
-  title: string;
-  type: 'pdf' | 'url' | 'markdown';
-  formatLabel: string;
-  chunkCount: number;
-  totalTokens: number;
-  avgSim: number;
-  size: string;
-  updatedAt: string;
-  chunks: {
-    id: string;
-    section: string;
-    tokens: number;
-    similarity: number;
-    content: string;
-  }[];
-}
+import type { KnowledgeDoc, KnowledgeLiveBridge } from './knowledgeTypes';
 
 const SAMPLE_DOCS: KnowledgeDoc[] = [
   {
@@ -136,7 +120,7 @@ const SAMPLE_DOCS: KnowledgeDoc[] = [
   },
 ];
 
-interface KnowledgePageProps {
+export interface KnowledgePageProps {
   onToggleSidebar?: () => void;
   isSidebarOpen?: boolean;
   onOpenMobileNav?: () => void;
@@ -144,6 +128,7 @@ interface KnowledgePageProps {
   workspaceName?: string;
   onOpenWorkspace?: () => void;
   onOpenSearch?: () => void;
+  liveBridge?: KnowledgeLiveBridge;
 }
 
 export const KnowledgePage: React.FC<KnowledgePageProps> = ({
@@ -154,11 +139,13 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
   workspaceName = 'Workspace',
   onOpenWorkspace,
   onOpenSearch,
+  liveBridge,
 }) => {
   const { isMobile, isDesktop } = useViewport();
 
   // Dual-State: Empty State vs Populated Steep Modules Table
-  const [hasData, setHasData] = useState(true);
+  const [localHasData, setLocalHasData] = useState(true);
+  const isLive = Boolean(liveBridge);
   const [subTab, setSubTab] = useState<'sources' | 'chunks'>('sources');
   const [formatFilter, setFormatFilter] = useState<'all' | 'pdf' | 'url' | 'markdown'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -166,8 +153,16 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
   const [isMobileInspectorOpen, setIsMobileInspectorOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addSourceType, setAddSourceType] = useState<'file' | 'url' | 'text'>('file');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [urlInput, setUrlInput] = useState('');
+  const [textTitleInput, setTextTitleInput] = useState('');
+  const [textContentInput, setTextContentInput] = useState('');
 
-  const filteredDocs = SAMPLE_DOCS.filter((doc) => {
+  const docs = liveBridge ? liveBridge.docs : SAMPLE_DOCS;
+  const hasData = liveBridge ? !liveBridge.loading && docs.length > 0 : localHasData;
+  const setHasData = setLocalHasData;
+
+  const filteredDocs = docs.filter((doc) => {
     if (formatFilter !== 'all' && doc.type !== formatFilter) return false;
     if (
       searchQuery &&
@@ -182,14 +177,48 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
     doc.chunks.map((c) => ({ ...c, docId: doc.id, docTitle: doc.title }))
   );
 
-  const selectedDoc = SAMPLE_DOCS.find((d) => d.id === selectedDocId) || null;
+  const selectedDoc = docs.find((d) => d.id === selectedDocId) || null;
+  const inspectorChunks =
+    isLive && liveBridge?.selectedChunks ? liveBridge.selectedChunks : selectedDoc?.chunks ?? [];
 
   const handleSelectDoc = (docId: string) => {
     if (!isDesktop) {
       setSelectedDocId(docId);
+      liveBridge?.onSelectDoc(docId);
       setIsMobileInspectorOpen(true);
     } else {
-      setSelectedDocId((prev) => (prev === docId ? null : docId));
+      setSelectedDocId((prev) => {
+        const next = prev === docId ? null : docId;
+        liveBridge?.onSelectDoc(next);
+        return next;
+      });
+    }
+  };
+
+  const handleIndexSource = async () => {
+    if (!liveBridge) {
+      setIsAddModalOpen(false);
+      setHasData(true);
+      return;
+    }
+    try {
+      if (addSourceType === 'file') {
+        if (!selectedFile) return;
+        await liveBridge.onIngestFile(selectedFile);
+        setSelectedFile(null);
+      } else if (addSourceType === 'url') {
+        if (!urlInput.trim()) return;
+        await liveBridge.onIngestUrl(urlInput.trim());
+        setUrlInput('');
+      } else {
+        if (!textContentInput.trim()) return;
+        await liveBridge.onIngestText(textTitleInput.trim() || 'Inline SOP', textContentInput.trim());
+        setTextTitleInput('');
+        setTextContentInput('');
+      }
+      setIsAddModalOpen(false);
+    } catch {
+      // Error is surfaced by liveBridge.error inside the modal
     }
   };
 
@@ -265,27 +294,48 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
 
         {/* Preview Chunks */}
         <div className="pt-5 space-y-3">
-          <div className="text-[12px] font-semibold text-[var(--fg-primary)]">
-            Indexed chunks
-          </div>
-          {selectedDoc.chunks.map((chunk) => (
-            <div
-              key={chunk.id}
-              className="rounded-xl bg-[var(--app-composer)] border border-[var(--edge-sheet)] p-3.5 space-y-2"
-            >
-              <div className="flex items-center justify-between text-[11.5px]">
-                <span className="font-medium text-[var(--fg-primary)] truncate pr-2">
-                  {chunk.section}
-                </span>
-                <span className="text-[var(--fg-muted)] tabular-nums shrink-0">
-                  {chunk.similarity}
-                </span>
-              </div>
-              <p className="text-[12px] text-[var(--fg-icon-alt)] leading-relaxed select-text">
-                {chunk.content}
-              </p>
+          <div className="flex items-center justify-between">
+            <div className="text-[12px] font-semibold text-[var(--fg-primary)]">
+              Indexed chunks
             </div>
-          ))}
+            {isLive && liveBridge?.canManage && (
+              <button
+                type="button"
+                disabled={liveBridge.submitting}
+                onClick={() => {
+                  void liveBridge.onDeleteSource(selectedDoc.id).then(() => onClose());
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Delete</span>
+              </button>
+            )}
+          </div>
+          {liveBridge?.chunksLoading ? (
+            <div className="py-6 flex justify-center">
+              <SpinnerBars label="Loading chunks…" />
+            </div>
+          ) : (
+            inspectorChunks.map((chunk) => (
+              <div
+                key={chunk.id}
+                className="rounded-xl bg-[var(--app-composer)] border border-[var(--edge-sheet)] p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <span className="font-medium text-[var(--fg-primary)] truncate pr-2">
+                    {chunk.section}
+                  </span>
+                  <span className="text-[var(--fg-muted)] tabular-nums shrink-0">
+                    {chunk.tokens} tok
+                  </span>
+                </div>
+                <p className="text-[12px] text-[var(--fg-icon-alt)] leading-relaxed select-text">
+                  {chunk.content}
+                </p>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );
@@ -363,16 +413,18 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
                   <Plus className="w-3.5 h-3.5" />
                   <span>New document</span>
                 </button>
-                <button
-                  onClick={() => setHasData(false)}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
-                  title="Switch back to pristine empty state"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Empty state</span>
-                </button>
+                {!isLive && (
+                  <button
+                    onClick={() => setHasData(false)}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
+                    title="Switch back to pristine empty state"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Empty state</span>
+                  </button>
+                )}
               </>
-            ) : (
+            ) : !isLive ? (
               <button
                 onClick={() => setHasData(true)}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
@@ -381,15 +433,19 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span>Live demo state</span>
               </button>
-            )}
+            ) : null}
           </div>
         </header>
       )}
 
       {/* ========================================================================= */}
-      {/* STATE A: PRISTINE EMPTY STATE (1:1 with Steep Placeholder)               */}
+      {/* STATE A: LOADING OR PRISTINE EMPTY STATE                                  */}
       {/* ========================================================================= */}
-      {!hasData ? (
+      {liveBridge?.loading ? (
+        <div className="flex-1 flex flex-col items-center justify-center px-5 pb-20 md:pb-0">
+          <SpinnerBars label="Syncing Knowledge Base…" />
+        </div>
+      ) : !hasData ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
           <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
             <img
@@ -727,10 +783,10 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
         badge="VECTOR RAG"
         description="Vectorize documentation or store policies for grounded customer chat responses."
         primaryAction={{
-          label: 'Index source',
+          label: liveBridge?.submitting ? 'Indexing…' : 'Index source',
+          loading: liveBridge?.submitting,
           onClick: () => {
-            setIsAddModalOpen(false);
-            setHasData(true);
+            void handleIndexSource();
           },
         }}
         cancelAction={{
@@ -738,6 +794,12 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
           onClick: () => setIsAddModalOpen(false),
         }}
       >
+        {liveBridge?.error && (
+          <div className="mb-3 rounded-xl bg-rose-500/10 border border-rose-500/20 px-3 py-2 text-[12px] text-rose-400">
+            {liveBridge.error}
+          </div>
+        )}
+
         <div className="flex items-center p-0.5 bg-[var(--app-bot-input-bg)] border border-[var(--edge-sheet)] rounded-lg mb-4 text-[12px]">
           {(['file', 'url', 'text'] as const).map((tab) => (
             <button
@@ -756,15 +818,21 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
         </div>
 
         {addSourceType === 'file' && (
-          <div className="border border-dashed border-[var(--edge-dropzone)] rounded-xl p-7 text-center bg-[var(--app-dropzone)]">
+          <label className="block border border-dashed border-[var(--edge-dropzone)] rounded-xl p-7 text-center bg-[var(--app-dropzone)] cursor-pointer hover:border-[var(--edge-control)] transition-colors">
+            <input
+              type="file"
+              accept=".pdf,.docx,.xlsx,.csv,.txt,.md"
+              className="hidden"
+              onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+            />
             <Upload className="w-6 h-6 mx-auto text-[var(--fg-muted-alt)] mb-2.5" />
             <p className="text-[13px] text-[var(--fg-primary)] font-medium mb-1">
-              Drop PDF, DOCX, or CSV to vectorize
+              {selectedFile ? selectedFile.name : 'Drop or select PDF, DOCX, CSV, or MD'}
             </p>
             <p className="text-[11.5px] text-[var(--fg-muted-alt)]">
               Chunked at 900 chars with gemini-embedding-001
             </p>
-          </div>
+          </label>
         )}
 
         {addSourceType === 'url' && (
@@ -772,6 +840,8 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
             <label className="text-[12px] text-[var(--fg-muted)] block">Public URL</label>
             <input
               type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://yourstore.com/faq"
               className="w-full bg-[var(--app-input)] border border-[var(--edge-card)] focus:border-[#4f46e5] rounded-xl px-3.5 py-2.5 md:py-2 text-[16px] md:text-[13px] text-[var(--fg-primary)] placeholder-[var(--fg-placeholder)] focus:outline-none"
             />
@@ -779,13 +849,27 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
         )}
 
         {addSourceType === 'text' && (
-          <div className="space-y-2">
-            <label className="text-[12px] text-[var(--fg-muted)] block">SOP Content</label>
-            <textarea
-              rows={4}
-              placeholder="Paste return policy or FAQ text..."
-              className="w-full bg-[var(--app-input)] border border-[var(--edge-card)] focus:border-[#4f46e5] rounded-xl px-3.5 py-2.5 md:py-2 text-[16px] md:text-[12.5px] text-[var(--fg-primary)] placeholder-[var(--fg-placeholder)] focus:outline-none font-mono"
-            />
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label className="text-[12px] text-[var(--fg-muted)] block">Document Title</label>
+              <input
+                type="text"
+                value={textTitleInput}
+                onChange={(e) => setTextTitleInput(e.target.value)}
+                placeholder="e.g. Store Return Policy"
+                className="w-full bg-[var(--app-input)] border border-[var(--edge-card)] focus:border-[#4f46e5] rounded-xl px-3.5 py-2 text-[16px] md:text-[13px] text-[var(--fg-primary)] placeholder-[var(--fg-placeholder)] focus:outline-none"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] text-[var(--fg-muted)] block">SOP Content</label>
+              <textarea
+                rows={4}
+                value={textContentInput}
+                onChange={(e) => setTextContentInput(e.target.value)}
+                placeholder="Paste return policy or FAQ text..."
+                className="w-full bg-[var(--app-input)] border border-[var(--edge-card)] focus:border-[#4f46e5] rounded-xl px-3.5 py-2.5 md:py-2 text-[16px] md:text-[12.5px] text-[var(--fg-primary)] placeholder-[var(--fg-placeholder)] focus:outline-none font-mono"
+              />
+            </div>
           </div>
         )}
       </SteepModal>

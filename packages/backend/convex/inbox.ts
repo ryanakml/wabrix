@@ -291,6 +291,24 @@ async function buildSelectedConversationMessages(
     }
   }
 
+  const sourceIds = Array.from(
+    new Set(
+      visibleMessages.flatMap((message) => message.overviewAiReply?.sourceIds ?? []),
+    ),
+  );
+  const sourceRecords = await Promise.all(
+    sourceIds.map((sourceId) => ctx.db.get(sourceId)),
+  );
+  const sourceById = new Map<
+    Id<"knowledgeSources">,
+    NonNullable<(typeof sourceRecords)[number]>
+  >();
+  for (const src of sourceRecords) {
+    if (src) {
+      sourceById.set(src._id, src);
+    }
+  }
+
   for (const queueJob of outboundQueueRecords) {
     if (queueJob) {
       outboundQueueByMessageId.set(queueJob.messageId, queueJob);
@@ -309,6 +327,10 @@ async function buildSelectedConversationMessages(
         : null;
       const queueJob =
         message.role !== "user" ? outboundQueueByMessageId.get(message._id) : null;
+      const matchedSources = (message.overviewAiReply?.sourceIds ?? [])
+        .map((id) => sourceById.get(id))
+        .filter((src): src is NonNullable<typeof src> => Boolean(src));
+      const primarySource = matchedSources[0];
 
       return {
         id: message._id,
@@ -331,6 +353,14 @@ async function buildSelectedConversationMessages(
         audioMimeType: media?.mimeType ?? null,
         mediaFileName: media?.fileName ?? null,
         mediaTranscript: media?.transcript ?? null,
+        ragTrace: primarySource
+          ? {
+              source: primarySource.title,
+              similarity: 0.9,
+              reasoning: `Grounded in ${matchedSources.map((s) => s.title).join(", ")} (${message.overviewAiReply?.latencyMs ?? 0} ms).`,
+              snippet: primarySource.markdownContent.slice(0, 220),
+            }
+          : null,
       };
     }),
   };

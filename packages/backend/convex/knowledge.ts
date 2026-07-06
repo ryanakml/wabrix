@@ -120,6 +120,26 @@ export const getKnowledgeBaseState = query({
   },
 });
 
+export const getKnowledgeSourceChunks = query({
+  args: { sourceId: v.id("knowledgeSources") },
+  handler: async (ctx, { sourceId }) => {
+    const access = await requireOrgContext(ctx);
+    await requireKnowledgeSourceForOrganization(ctx, sourceId, access.organizationId);
+    const chunks = await ctx.db
+      .query("knowledgeChunks")
+      .withIndex("by_source", (q) => q.eq("sourceId", sourceId))
+      .collect();
+    return chunks
+      .sort((a, b) => a.chunkIndex - b.chunkIndex)
+      .map((chunk) => ({
+        id: chunk._id,
+        chunkIndex: chunk.chunkIndex,
+        content: chunk.text,
+        tokenEstimate: chunk.tokenEstimate,
+      }));
+  },
+});
+
 export const storeKnowledgeSource = internalMutation({
   args: {
     organizationId: v.id("organizations"),

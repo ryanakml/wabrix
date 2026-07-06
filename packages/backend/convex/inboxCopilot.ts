@@ -9,7 +9,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server.js";
-import { MAX_ASSISTANT_ANSWER } from "./lib/assistantContract.js";
+import { MAX_ASSISTANT_ANSWER, assistantEvidence } from "./lib/assistantContract.js";
 import { ASSISTANT_LEASE_MS } from "./lib/platformAssistantPolicy.js";
 import { getPlatformRun, releasePlatformRun, reservePlatformRun } from "./lib/platformAssistantUsage.js";
 import { assertHasRole, findOrgMembership, requireOrgContext } from "./rbac.js";
@@ -94,6 +94,7 @@ export const thread = query({
         id: row._id,
         question: row.question,
         answer: row.answer,
+        evidence: row.evidence,
         status: row.status,
         error: row.error ?? null,
         createdAt: row.createdAt,
@@ -328,22 +329,51 @@ export const context = internalQuery({
   },
 });
 
+export const searchCorpus = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  handler: async (ctx, { organizationId }) => {
+    const sources = await ctx.db
+      .query("knowledgeSources")
+      .withIndex("by_org_created_at", (q) => q.eq("organizationId", organizationId))
+      .collect();
+    const readySources = new Map(
+      sources.filter((s) => s.status === "ready").map((s) => [s._id, s.title]),
+    );
+    if (readySources.size === 0) return [];
+    const chunks = await ctx.db
+      .query("knowledgeChunks")
+      .withIndex("by_org", (q) => q.eq("organizationId", organizationId))
+      .take(400);
+    return chunks
+      .filter((c) => readySources.has(c.sourceId) && c.embedding.length > 0)
+      .map((c) => ({
+        id: c._id,
+        sourceId: c.sourceId,
+        title: readySources.get(c.sourceId) ?? "Knowledge Base",
+        text: c.text,
+        embedding: c.embedding,
+      }));
+  },
+});
+
 export const publish = internalMutation({
   args: {
     ...runArgs,
     answer: v.string(),
+    evidence: v.optional(v.array(assistantEvidence)),
     status: v.optional(v.union(v.literal("complete"), v.literal("failed"))),
     error: v.optional(v.string()),
   },
-  handler: async (ctx, { turnId, attempt, answer, status, error }) => {
+  handler: async (ctx, { turnId, attempt, answer, evidence, status, error }) => {
     const run = await readRun(ctx, turnId, attempt);
     if (!run || run.turn.status !== "streaming") return false;
     const text = answer.slice(0, MAX_ASSISTANT_ANSWER);
+    const savedEvidence = (evidence ?? []).slice(0, 20);
     if (!status) {
-      await ctx.db.patch(turnId, { answer: text });
+      await ctx.db.patch(turnId, { answer: text, evidence: savedEvidence });
       return true;
     }
-    await ctx.db.patch(turnId, { answer: text, status, error });
+    await ctx.db.patch(turnId, { answer: text, evidence: savedEvidence, status, error });
     await ctx.db.patch(run.session._id, {
       activeTurnId: undefined,
       updatedAt: Date.now(),
