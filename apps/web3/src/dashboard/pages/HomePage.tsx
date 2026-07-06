@@ -258,7 +258,7 @@ export function HomePage({
                 <div className="relative lg:col-span-4 pt-1">
                   <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent chats</h3>
                   {recentChatsLoading
-                    ? <SpinnerBars label="Loading recent chats…" className="py-2" />
+                    ? <SpinnerBars className="py-2" />
                     : recentChats.length === 0 && <p className="text-[12px] text-[var(--fg-muted-alt)]">No recent chats yet</p>}
                   <div className="space-y-1">
                     {recentChats.map((chat) => (

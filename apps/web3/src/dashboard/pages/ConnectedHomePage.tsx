@@ -64,7 +64,7 @@ function WorkspaceHomePage({ orgId, ...props }: HomePageProps & { orgId: string 
           className="rounded-md p-2 -m-2 hover:bg-[var(--app-header-hover)]"><X size={18} /></button>
       </div>
       <div ref={transcriptRef} className="flex-1 overflow-y-auto p-5">
-        {thread === undefined ? <SpinnerBars label="Loading conversation…" />
+        {thread === undefined ? <div className="py-10 flex justify-center"><SpinnerBars /></div>
           : !conversation ? <p className="text-[13px] text-[var(--fg-muted)]">Conversation unavailable</p>
           : conversation.messages.length === 0 ? <p className="text-[13px] text-[var(--fg-muted)]">No messages yet</p>
           : <ul className="flex flex-col gap-3" aria-label="Conversation messages">

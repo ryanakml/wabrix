@@ -264,7 +264,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({ isOpen, on
 
             <div className="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-1">
               {assistant.historyLoading ? (
-                <div className="py-12 flex justify-center"><SpinnerBars label="Loading chats…" /></div>
+                <div className="py-12 flex justify-center"><SpinnerBars /></div>
               ) : filteredSessions.length === 0 ? (
                 <div className="py-12 text-center text-[var(--fg-muted-alt)] text-[12px]">
                   No chats found
@@ -327,7 +327,7 @@ export const AskAnythingIsland: React.FC<AskAnythingIslandProps> = ({ isOpen, on
 
       {/* Center Content */}
       {activeId && !session && turns.length === 0 ? (
-        <div className="p-4 flex-1 flex items-center justify-center"><SpinnerBars label="Loading conversation…" /></div>
+        <div className="p-4 flex-1 flex items-center justify-center"><SpinnerBars /></div>
       ) : turns.length === 0 ? (
         <div className="flex-1 flex flex-col justify-center px-6 sm:px-9 overflow-y-auto scrollbar-thin">
           <div className="w-[116px] h-[116px] self-end mr-2 mb-2 pointer-events-none opacity-95">
