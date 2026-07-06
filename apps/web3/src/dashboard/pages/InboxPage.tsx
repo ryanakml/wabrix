@@ -800,12 +800,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
 
           <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
             {liveBridge?.loading ? (
-              <div className="flex flex-col items-center gap-3">
-                <SpinnerBars />
-                <p className="text-[var(--fg-muted)] text-[13px]">
-                  Syncing WhatsApp conversations…
-                </p>
-              </div>
+              <SpinnerBars />
             ) : (
               <>
                 <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
@@ -1174,7 +1169,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
 
           {liveBridge?.threadLoading && activeThread.messages.length === 0 && (
             <div className="flex-1 flex items-center justify-center">
-              <SpinnerBars label="Syncing messages…" />
+              <SpinnerBars />
             </div>
           )}
 

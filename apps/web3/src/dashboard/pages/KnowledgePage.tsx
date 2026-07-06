@@ -314,7 +314,7 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
           </div>
           {liveBridge?.chunksLoading ? (
             <div className="py-6 flex justify-center">
-              <SpinnerBars label="Loading chunks…" />
+              <SpinnerBars />
             </div>
           ) : (
             inspectorChunks.map((chunk) => (
@@ -443,7 +443,7 @@ export const KnowledgePage: React.FC<KnowledgePageProps> = ({
       {/* ========================================================================= */}
       {liveBridge?.loading ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 pb-20 md:pb-0">
-          <SpinnerBars label="Syncing Knowledge Base…" />
+          <SpinnerBars />
         </div>
       ) : !hasData ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
