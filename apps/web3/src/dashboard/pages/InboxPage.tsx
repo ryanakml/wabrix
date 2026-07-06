@@ -2008,16 +2008,32 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                             )}
                             {t.draft && (
                               <div className="rounded-xl bg-[var(--app-card)] border border-[var(--edge-card-copilot)] p-3.5 space-y-3 shadow-[var(--shadow-dropdown)]">
-                                <div className="text-[11px] font-semibold text-[var(--fg-primary)]">
-                                  Draft reply
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-[var(--fg-primary)]">
+                                    Draft reply
+                                  </span>
+                                  {t.sources && t.sources.length > 0 && (
+                                    <span className="px-2 py-0.5 rounded-md bg-[var(--inbox-copilot-badge-bg)] border border-[var(--inbox-copilot-badge-border)] text-[10.5px] font-medium text-[var(--inbox-copilot-badge-label)] truncate max-w-[160px]">
+                                      {t.sources[0]}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[var(--fg-body)] text-[12px] leading-relaxed whitespace-pre-wrap select-text">
                                   {t.draft}
                                 </p>
                                 <div className="flex items-center justify-between pt-1.5 border-t border-[var(--edge-card-soft)]">
-                                  <span className="text-[10.5px] text-[var(--fg-muted)]">
-                                    {activeThread.handler === 'bot' ? 'Sending pauses AI Bot' : 'Ready to send'}
-                                  </span>
+                                  {t.sources && t.sources.length > 0 ? (
+                                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
+                                      <BookOpen className="w-3 h-3 text-[var(--inbox-copilot-badge-label)]" />
+                                      <span>
+                                        {t.sources.length} {t.sources.length === 1 ? 'source' : 'sources'}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[10.5px] text-[var(--fg-muted)]">
+                                      {activeThread.handler === 'bot' ? 'Sending pauses AI Bot' : 'Ready to send'}
+                                    </span>
+                                  )}
                                   <div className="flex items-center gap-1.5">
                                     <button
                                       type="button"

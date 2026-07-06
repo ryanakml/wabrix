@@ -68,6 +68,7 @@ export interface InboxCopilotTurn {
   q: string;
   a: string;
   draft?: string;
+  sources?: string[];
   status?: 'queued' | 'streaming' | 'complete' | 'failed' | 'cancelled';
   error?: string | null;
 }

@@ -12,8 +12,8 @@ import { useHorizontalResize } from './hooks/useHorizontalResize';
 import { useMobileKeyboardOpen, useViewport } from './hooks/useViewport';
 import { ConnectedHomePage } from './pages/ConnectedHomePage';
 import { ConnectedInboxPage } from './pages/ConnectedInboxPage';
+import { ConnectedKnowledgePage } from './pages/ConnectedKnowledgePage';
 import { BotStudioPage } from './pages/BotStudioPage';
-import { KnowledgePage } from './pages/KnowledgePage';
 import { ContactsPage } from './pages/ContactsPage';
 import { GatewayPage } from './pages/GatewayPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -265,7 +265,8 @@ export const DashboardRoot: React.FC<{
             {/* Main Sheet Island */}
             <main className="flex-1 min-w-0 flex flex-col rounded-none border-0 md:rounded-2xl md:border md:border-[var(--edge-sheet)] bg-[var(--app-sheet)] overflow-hidden md:shadow-[var(--shadow-island)] z-10 relative">
               {activeTab === 'knowledge' && (
-                <KnowledgePage
+                <ConnectedKnowledgePage
+                  workspace={workspace}
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}
