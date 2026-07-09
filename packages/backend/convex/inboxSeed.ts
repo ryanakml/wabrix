@@ -9,6 +9,11 @@ const SEED_WA_IDS = [
   "6281199887766", // Rizky Ramadhan (ID, closed, expired 24h, optOut)
 ] as const;
 
+const SEED_KNOWLEDGE_TITLES = [
+  "store-sop-2026.md",
+  "wholesale-pricing-2026.md",
+] as const;
+
 const SEED_PROVIDER_PREFIX = "seed-inbox:";
 const HOUR_MS = 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
@@ -118,6 +123,22 @@ async function clearSeededForOrg(
 
     await ctx.db.delete(contact._id);
     deleted.contacts += 1;
+  }
+
+  const sources = await ctx.db
+    .query("knowledgeSources")
+    .withIndex("by_org_created_at", (q: any) => q.eq("organizationId", organizationId))
+    .collect();
+  for (const src of sources) {
+    if (!SEED_KNOWLEDGE_TITLES.includes(src.title)) continue;
+    const chunks = await ctx.db
+      .query("knowledgeChunks")
+      .withIndex("by_source", (q: any) => q.eq("sourceId", src._id))
+      .collect();
+    for (const chunk of chunks) {
+      await ctx.db.delete(chunk._id);
+    }
+    await ctx.db.delete(src._id);
   }
 
   return deleted;
@@ -623,6 +644,90 @@ export const seedInboxShowcase = internalMutation({
       });
     }
 
-    return { ok: true, seededThreads: SEED_WA_IDS.length };
+    return {
+      ok: true,
+      seededThreads: SEED_WA_IDS.length,
+      organizationId: org._id,
+      botId: integration.botId,
+    };
+  },
+});
+
+export const insertSeededKnowledge = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    botId: v.id("botProfiles"),
+    title: v.string(),
+    markdownContent: v.string(),
+    chunks: v.array(
+      v.object({
+        text: v.string(),
+        embedding: v.array(v.number()),
+        tokenEstimate: v.number(),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const sourceId = await ctx.db.insert("knowledgeSources", {
+      organizationId: args.organizationId,
+      botId: args.botId,
+      title: args.title,
+      sourceType: "inline",
+      status: "ready",
+      sourceVendor: "inline",
+      originalFormat: "markdown",
+      markdownContent: args.markdownContent,
+      chunkCount: args.chunks.length,
+      embeddingModel: "gemini-embedding-001",
+      lastIngestedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    for (let i = 0; i < args.chunks.length; i += 1) {
+      const chunk = args.chunks[i]!;
+      await ctx.db.insert("knowledgeChunks", {
+        organizationId: args.organizationId,
+        botId: args.botId,
+        sourceId,
+        chunkIndex: i,
+        text: chunk.text,
+        embedding: chunk.embedding,
+        tokenEstimate: chunk.tokenEstimate,
+        createdAt: now,
+      });
+    }
+    return sourceId;
+  },
+});
+
+export const attachSeededRagSources = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    sopSourceId: v.id("knowledgeSources"),
+  },
+  handler: async (ctx, { organizationId, sopSourceId }) => {
+    for (const waId of ["6282267933452", "15558912345"] as const) {
+      const contact = await ctx.db
+        .query("whatsappContacts")
+        .withIndex("by_org_wa_id", (q) =>
+          q.eq("organizationId", organizationId).eq("waId", waId),
+        )
+        .first();
+      if (!contact?.activeConversationId) continue;
+      const msgs = await ctx.db
+        .query("messages")
+        .withIndex("by_conversation_created_at", (q) =>
+          q.eq("conversationId", contact.activeConversationId!),
+        )
+        .collect();
+      for (const m of msgs) {
+        if (m.role === "assistant") {
+          await ctx.db.patch(m._id, {
+            overviewAiReply: { latencyMs: 1120, sourceIds: [sopSourceId] },
+          });
+        }
+      }
+    }
   },
 });
