@@ -74,6 +74,10 @@ export const generate = internalAction({
         process.env.PLATFORM_ASSISTANT_GOOGLE_API_KEY?.trim() ||
         process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
 
+      const corpus = await ctx.runQuery(internal.inboxCopilot.searchCorpus, {
+        organizationId: turn.organizationId,
+      });
+
       const searchKnowledge = tool({
         description:
           "Search the workspace Knowledge Base (SOPs, FAQs, shipping, pricing, policies) for grounded answers and draft replies.",
@@ -91,9 +95,6 @@ export const generate = internalAction({
           },
         }),
         execute: async ({ query }) => {
-          const corpus = await ctx.runQuery(internal.inboxCopilot.searchCorpus, {
-            organizationId: turn.organizationId,
-          });
           if (!corpus.length) {
             return { matches: [], note: "No indexed Knowledge Base sources found." };
           }
@@ -160,7 +161,7 @@ export const generate = internalAction({
         messages,
         tools: { searchKnowledge },
         limits,
-        requireTool: false,
+        requireTool: corpus.length > 0 && Boolean(embeddingApiKey),
         system,
         isRunning: () => ctx.runQuery(internal.inboxCopilot.isRunning, args),
         publish,
