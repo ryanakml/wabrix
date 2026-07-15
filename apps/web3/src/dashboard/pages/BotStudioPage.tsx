@@ -19,9 +19,11 @@ import {
 import { SteepComposer } from '../components/common/SteepComposer';
 import { SteepDropdown } from '../components/common/SteepDropdown';
 import { PageHeader } from '../components/common/PageHeader';
+import SpinnerBars from '../components/common/SpinnerBars';
 import { useMobileKeyboardOpen, useViewport } from '../hooks/useViewport';
+import type { BotStudioLiveBridge } from './botStudioTypes';
 
-interface BotStudioPageProps {
+export interface BotStudioPageProps {
   onToggleSidebar?: () => void;
   isSidebarOpen?: boolean;
   onOpenMobileNav?: () => void;
@@ -29,6 +31,7 @@ interface BotStudioPageProps {
   workspaceName?: string;
   onOpenWorkspace?: () => void;
   onOpenSearch?: () => void;
+  liveBridge?: BotStudioLiveBridge;
 }
 
 interface ModelOption {
@@ -122,10 +125,14 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
   workspaceName = 'Workspace',
   onOpenWorkspace,
   onOpenSearch,
+  liveBridge,
 }) => {
   const { isMobile, isDesktop } = useViewport();
   const isKeyboardOpen = useMobileKeyboardOpen(isMobile);
-  const [hasData, setHasData] = useState(true);
+  const [localHasData, setLocalHasData] = useState(true);
+  const isLive = Boolean(liveBridge);
+  const hasData = liveBridge ? !liveBridge.loading : localHasData;
+  const setHasData = setLocalHasData;
   const [mobileViewMode, setMobileViewMode] = useState<'configure' | 'preview'>('configure');
 
   // Resizable Chat Preview State
@@ -161,7 +168,7 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
   }, [isResizing]);
 
   // Playground Chat State
-  const [turns, setTurns] = useState<PlaygroundTurn[]>(INITIAL_TURNS);
+  const [turns, setTurns] = useState<PlaygroundTurn[]>(() => (liveBridge ? [] : INITIAL_TURNS));
   const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
   const [promptInput, setPromptInput] = useState('');
 
@@ -179,6 +186,28 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
   const [apiKeys, setApiKeys] = useState<Record<string, string>>(DEFAULT_CONFIG.apiKeys);
   const [showApiKey, setShowApiKey] = useState(false);
   const [deployedToast, setDeployedToast] = useState(false);
+  const hydratedLiveRef = useRef(false);
+
+  useEffect(() => {
+    const saved = liveBridge?.savedConfig;
+    if (!saved || hydratedLiveRef.current) return;
+    hydratedLiveRef.current = true;
+    const nextConfig = {
+      ...DEFAULT_CONFIG,
+      instructions: saved.systemPrompt,
+      guardrails: saved.escalationMessage,
+      modelId: saved.modelId,
+      temperature: saved.temperature,
+      humanAutoPause: saved.escalationEnabled,
+      apiKeys: { ...DEFAULT_CONFIG.apiKeys },
+    };
+    setDeployedConfig(nextConfig);
+    setInstructions(nextConfig.instructions);
+    setGuardrails(nextConfig.guardrails);
+    setModelId(nextConfig.modelId);
+    setTemperature(nextConfig.temperature);
+    setHumanAutoPause(nextConfig.humanAutoPause);
+  }, [liveBridge?.savedConfig]);
 
   const selectedModel = useMemo(
     () => MODEL_OPTIONS.find((m) => m.id === modelId) || MODEL_OPTIONS[0],
@@ -223,6 +252,36 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
 
   const submitQuestion = (questionText: string) => {
     if (!questionText.trim()) return;
+
+    if (liveBridge) {
+      const cleanQuestion = questionText.trim();
+      const id = `turn-${Date.now()}`;
+      const history = turns.flatMap((t) => [
+        { role: 'user' as const, content: t.userPrompt },
+        { role: 'assistant' as const, content: t.replyPreview },
+      ]);
+      setPromptInput('');
+      void liveBridge
+        .onPreviewReply(cleanQuestion, history)
+        .then((res) => {
+          setTurns((prev) => [
+            ...prev,
+            {
+              id,
+              userPrompt: cleanQuestion,
+              reasoning: res.reasoning,
+              replyPreview: res.reply,
+              sources: res.sources,
+              policies: res.policies,
+              timestamp: 'Just now',
+            },
+          ]);
+        })
+        .catch(() => {
+          // Error is surfaced by liveBridge.error
+        });
+      return;
+    }
 
     const id = `turn-${Date.now()}`;
     const lower = questionText.toLowerCase();
@@ -289,7 +348,42 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
     setPromptInput('');
   };
 
-  const handleDeploy = () => {
+  const handleDeploy = async () => {
+    if (liveBridge) {
+      const saved = liveBridge.savedConfig;
+      try {
+        await liveBridge.onSave({
+          name: saved?.name ?? 'Wabrix Bot',
+          defaultLanguage: saved?.defaultLanguage ?? 'auto',
+          systemPrompt: instructions,
+          localizedPromptTemplates: saved?.localizedPromptTemplates ?? {},
+          providerType: saved?.providerType ?? 'google',
+          modelId,
+          endpointUrl: saved?.endpointUrl ?? '',
+          apiKey: currentApiKey.trim() || undefined,
+          temperature,
+          maxTokens: saved?.maxTokens ?? 900,
+          escalationEnabled: humanAutoPause,
+          escalationMessage: guardrails,
+        });
+        setDeployedConfig({
+          instructions,
+          guardrails,
+          modelId,
+          temperature,
+          debounceMs,
+          injectionShield,
+          humanAutoPause,
+          apiKeys,
+        });
+        setDeployedToast(true);
+        setTimeout(() => setDeployedToast(false), 2200);
+      } catch {
+        // Error surfaced by liveBridge.error
+      }
+      return;
+    }
+
     setDeployedConfig({
       instructions,
       guardrails,
@@ -343,15 +437,17 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
         )}
       </button>
 
-      <button
-        type="button"
-        onClick={() => setHasData(false)}
-        className="p-2 md:p-1.5 rounded-full text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
-        title="Switch back to empty state"
-        aria-label="Switch back to empty state"
-      >
-        <RotateCcw className="w-3.5 h-3.5" />
-      </button>
+      {!isLive && (
+        <button
+          type="button"
+          onClick={() => setHasData(false)}
+          className="p-2 md:p-1.5 rounded-full text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
+          title="Switch back to empty state"
+          aria-label="Switch back to empty state"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+      )}
     </div>
   ) : (
     <button
@@ -449,7 +545,11 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
       {/* ========================================================================= */}
       {/* STATE A: PRISTINE EMPTY STATE                                             */}
       {/* ========================================================================= */}
-      {!hasData ? (
+      {liveBridge?.loading ? (
+        <div className="flex-1 flex items-center justify-center">
+          <SpinnerBars />
+        </div>
+      ) : !hasData ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
           <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
             <img
@@ -788,7 +888,7 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
               <div className="px-4 pt-3.5 pb-1 flex items-center justify-end shrink-0">
                 <button
                   type="button"
-                  onClick={() => setTurns(INITIAL_TURNS)}
+                  onClick={() => setTurns(isLive ? [] : INITIAL_TURNS)}
                   className="w-9 h-9 md:w-7 md:h-7 rounded-full flex items-center justify-center text-[var(--fg-icon-alt)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-row-selected)] transition-colors cursor-pointer"
                   title="New chat"
                 >
@@ -798,6 +898,16 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
 
               {/* Conversation Stream + Logic */}
               <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-4 pt-2 pb-4 space-y-5">
+                {liveBridge?.error && (
+                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-3 py-2 text-[12px] text-rose-400">
+                    {liveBridge.error}
+                  </div>
+                )}
+                {isLive && turns.length === 0 && !liveBridge?.previewing && (
+                  <div className="py-12 text-center text-[12px] text-[var(--fg-muted)]">
+                    Test your bot instructions and Knowledge Base in real time.
+                  </div>
+                )}
                 {turns.map((turn) => {
                   const isTraceOpen = expandedTraces[turn.id] ?? false;
                   return (
@@ -866,6 +976,12 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
                     </div>
                   );
                 })}
+
+                {liveBridge?.previewing && (
+                  <div className="py-2 flex justify-start">
+                    <SpinnerBars />
+                  </div>
+                )}
 
                 {/* Quick Sample Prompts */}
                 <div className="pt-2 space-y-1.5">
