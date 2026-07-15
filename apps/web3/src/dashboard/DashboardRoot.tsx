@@ -13,7 +13,7 @@ import { useMobileKeyboardOpen, useViewport } from './hooks/useViewport';
 import { ConnectedHomePage } from './pages/ConnectedHomePage';
 import { ConnectedInboxPage } from './pages/ConnectedInboxPage';
 import { ConnectedKnowledgePage } from './pages/ConnectedKnowledgePage';
-import { BotStudioPage } from './pages/BotStudioPage';
+import { ConnectedBotStudioPage } from './pages/ConnectedBotStudioPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { GatewayPage } from './pages/GatewayPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -314,7 +314,8 @@ export const DashboardRoot: React.FC<{
               )}
 
               {activeTab === 'steep-ai' && (
-                <BotStudioPage
+                <ConnectedBotStudioPage
+                  workspace={workspace}
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}
