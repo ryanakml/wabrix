@@ -442,6 +442,7 @@ export const InboxPage: React.FC<InboxPageProps> = ({
   // Thread Interactions
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const [expandedTraceId, setExpandedTraceId] = useState<string | null>(null);
+  const [expandedCopilotSourcesId, setExpandedCopilotSourcesId] = useState<string | null>(null);
   const [composerType, setComposerType] = useState<'reply' | 'note'>('reply');
   const [composerText, setComposerText] = useState('');
   const [isSnippetsOpen, setIsSnippetsOpen] = useState(false);
@@ -2012,12 +2013,31 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                                 </p>
                                 <div className="flex items-center justify-between pt-1.5 border-t border-[var(--edge-card-soft)]">
                                   {t.sources && t.sources.length > 0 ? (
-                                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)]">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedCopilotSourcesId((prev) =>
+                                          prev === t.id ? null : t.id,
+                                        )
+                                      }
+                                      title={(
+                                        t.sourceDetails ??
+                                        t.sources.map((title): { title: string; score?: number } => ({ title }))
+                                      )
+                                        .map((s) => (s.score !== undefined ? `${s.title} (${s.score}%)` : s.title))
+                                        .join(', ')}
+                                      className="flex items-center gap-1.5 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer"
+                                    >
                                       <BookOpen className="w-3 h-3 text-[var(--inbox-copilot-badge-label)]" />
                                       <span>
                                         {t.sources.length} {t.sources.length === 1 ? 'source' : 'sources'}
                                       </span>
-                                    </div>
+                                      <ChevronDown
+                                        className={`w-3 h-3 transition-transform ${
+                                          expandedCopilotSourcesId === t.id ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
                                   ) : (
                                     <span className="text-[10.5px] text-[var(--fg-muted)]">
                                       {activeThread.handler === 'bot' ? 'Sending pauses AI Bot' : 'Ready to send'}
@@ -2051,6 +2071,27 @@ export const InboxPage: React.FC<InboxPageProps> = ({
                                     )}
                                   </div>
                                 </div>
+                                {expandedCopilotSourcesId === t.id && t.sources && t.sources.length > 0 && (
+                                  <div className="pt-2 border-t border-[var(--edge-card-soft)] space-y-1">
+                                    {(
+                                      t.sourceDetails ??
+                                      t.sources.map((title): { title: string; score?: number } => ({ title }))
+                                    ).map((src, idx) => (
+                                        <div
+                                          key={`${src.title}-${idx}`}
+                                          className="flex items-center justify-between gap-2 text-[11px] text-[var(--fg-secondary)]"
+                                        >
+                                          <span className="truncate">{src.title}</span>
+                                          {src.score !== undefined && (
+                                            <span className="text-[10.5px] text-[var(--fg-muted)] tabular-nums shrink-0">
+                                              {src.score}%
+                                            </span>
+                                          )}
+                                        </div>
+                                      ),
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
