@@ -344,15 +344,20 @@ function LiveInboxPage({
         const cleanAnswer = draft
           ? t.answer.replace(/```draft\s*\n[\s\S]*?```/gi, '').trim()
           : t.answer;
-        const sources = Array.isArray(t.evidence)
-          ? t.evidence.map((e: { tool: string }) => e.tool)
+        const sourceDetails: Array<{ title: string; score?: number }> = Array.isArray(t.evidence)
+          ? t.evidence.map((e: { tool: string; days?: number }) => ({
+              title: e.tool,
+              score: typeof e.days === 'number' ? e.days : undefined,
+            }))
           : [];
+        const sources = sourceDetails.map((s) => s.title);
         return {
           id: t.id,
           q: t.question,
           a: cleanAnswer,
           draft,
           sources,
+          sourceDetails,
           status: t.status,
           error: t.error,
         };
