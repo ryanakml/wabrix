@@ -15,7 +15,7 @@ import { ConnectedInboxPage } from './pages/ConnectedInboxPage';
 import { ConnectedKnowledgePage } from './pages/ConnectedKnowledgePage';
 import { ConnectedBotStudioPage } from './pages/ConnectedBotStudioPage';
 import { ContactsPage } from './pages/ContactsPage';
-import { GatewayPage } from './pages/GatewayPage';
+import { ConnectedGatewayPage } from './pages/ConnectedGatewayPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export interface DashboardWorkspace {
@@ -283,7 +283,8 @@ export const DashboardRoot: React.FC<{
               )}
 
               {activeTab === 'gateway' && (
-                <GatewayPage
+                <ConnectedGatewayPage
+                  workspace={workspace}
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}

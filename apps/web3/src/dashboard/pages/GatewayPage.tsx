@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Sparkles,
@@ -23,8 +23,10 @@ import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import { useHorizontalResize } from '../hooks/useHorizontalResize';
 import { useViewport } from '../hooks/useViewport';
 import { useAccessibleOverlay } from '../hooks/useAccessibleOverlay';
+import SpinnerBars from '../components/common/SpinnerBars';
+import type { GatewayLiveBridge } from './gatewayTypes';
 
-interface GatewayPageProps {
+export interface GatewayPageProps {
   onToggleSidebar?: () => void;
   isSidebarOpen?: boolean;
   onOpenMobileNav?: () => void;
@@ -32,6 +34,7 @@ interface GatewayPageProps {
   workspaceName?: string;
   onOpenWorkspace?: () => void;
   onOpenSearch?: () => void;
+  liveBridge?: GatewayLiveBridge;
 }
 
 type GatewayTab = 'pipelines' | 'numbers' | 'templates';
@@ -289,9 +292,12 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
   workspaceName = 'Workspace',
   onOpenWorkspace,
   onOpenSearch,
+  liveBridge,
 }) => {
   const { isMobile, isDesktop } = useViewport();
-  const [hasData, setHasData] = useState(true);
+  const isLive = Boolean(liveBridge);
+  const [demoHasData, setDemoHasData] = useState(true);
+  const hasData = isLive ? Boolean(liveBridge?.integration) : demoHasData;
   const [activeTab, setActiveTab] = useState<GatewayTab>('pipelines');
   const [selectedNumberId, setSelectedNumberId] = useState('num-1');
   const [selectedPipelineId, setSelectedPipelineId] = useState<string>('p-1');
@@ -307,8 +313,19 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
   const [manualPhoneId, setManualPhoneId] = useState('');
   const [manualAccessToken, setManualAccessToken] = useState('');
   const [manualAppSecret, setManualAppSecret] = useState('');
+  const [manualVerifyToken, setManualVerifyToken] = useState('');
   const [showManualSecrets, setShowManualSecrets] = useState(false);
   const [connectVerified, setConnectVerified] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isConnectModalOpen && liveBridge?.integration) {
+      setManualWabaId((prev) => prev || liveBridge.integration?.businessAccountId || '');
+      setManualPhoneId((prev) => prev || liveBridge.integration?.phoneNumberId || '');
+      setConnectError(null);
+      setConnectVerified(false);
+    }
+  }, [isConnectModalOpen, liveBridge?.integration]);
   const connectModalRef = useRef<HTMLDivElement>(null);
 
   useAccessibleOverlay({
@@ -335,12 +352,81 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
     rightOffset: 8,
   });
 
+  const callbackUrl = liveBridge?.integration?.callbackUrl || 'https://ingress.foyer.app/webhooks/whatsapp';
+  const wabaIdDisplay = isLive
+    ? liveBridge?.integration?.businessAccountId || '—'
+    : '106540352242922';
+  const verifyTokenDisplay = isLive
+    ? liveBridge?.integration?.hasVerifyToken
+      ? 'Configured (hidden)'
+      : 'Not configured'
+    : 'foyer_prod_verify_9981a_sec';
+
+  const numbersList: WabaNumber[] = isLive
+    ? liveBridge?.integration
+      ? [
+          {
+            id: liveBridge.integration.phoneNumberId || 'live-number',
+            label: liveBridge.integration.phoneNumberId || 'Connected Phone ID',
+            displayNumber: liveBridge.integration.phoneNumberId || 'Not configured',
+            verifiedName: workspaceName || 'Workspace WABA',
+            description: liveBridge.integration.enabled
+              ? `Webhook ${liveBridge.integration.webhookStatus}`
+              : 'Disabled',
+            phoneId: liveBridge.integration.phoneNumberId,
+            quality:
+              liveBridge.integration.phoneVerificationStatus === 'failed'
+                ? 'RED'
+                : liveBridge.integration.phoneVerificationStatus === 'verified' &&
+                    liveBridge.integration.webhookStatus !== 'pending'
+                  ? 'GREEN'
+                  : 'YELLOW',
+            codeStatus:
+              liveBridge.integration.phoneVerificationStatus === 'verified'
+                ? 'VERIFIED'
+                : 'EXPIRED',
+            environment: liveBridge.integration.enabled ? 'Production' : 'Sandbox',
+          },
+        ]
+      : []
+    : WABA_NUMBERS;
+
+  const templatesList: MessageTemplate[] = isLive
+    ? (liveBridge?.templates ?? []).map((t) => {
+        const upperCat = t.category.toUpperCase();
+        const category: MessageTemplate['category'] =
+          upperCat === 'MARKETING' || upperCat === 'AUTHENTICATION'
+            ? upperCat
+            : 'UTILITY';
+        return {
+          id: t.id,
+          name: t.name,
+          category,
+          language: t.language,
+          status:
+            t.status === 'approved'
+              ? 'APPROVED'
+              : t.status === 'pending'
+                ? 'IN_REVIEW'
+                : 'REJECTED',
+          quality:
+            t.status === 'approved'
+              ? 'HIGH'
+              : t.status === 'pending'
+                ? 'PENDING'
+                : 'MEDIUM',
+          body: t.body,
+          rejectionReason: t.rejectionReason ?? undefined,
+        };
+      })
+    : MESSAGE_TEMPLATES;
+
   const selectedNumber =
-    WABA_NUMBERS.find((n) => n.id === selectedNumberId) || WABA_NUMBERS[0];
+    numbersList.find((n) => n.id === selectedNumberId) || numbersList[0];
   const selectedPipeline =
     PIPELINES.find((p) => p.id === selectedPipelineId) || PIPELINES[0];
   const selectedTemplate =
-    MESSAGE_TEMPLATES.find((t) => t.id === selectedTemplateId) || MESSAGE_TEMPLATES[0];
+    templatesList.find((t) => t.id === selectedTemplateId) || templatesList[0];
 
   const filteredPipelines = PIPELINES.filter((p) => {
     if (!searchFilter.trim()) return true;
@@ -352,7 +438,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
     );
   });
 
-  const filteredTemplates = MESSAGE_TEMPLATES.filter((t) => {
+  const filteredTemplates = templatesList.filter((t) => {
     if (!searchFilter.trim()) return true;
     const q = searchFilter.toLowerCase();
     return (
@@ -368,7 +454,20 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
     setTimeout(() => setCopiedField(null), 1600);
   };
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
+    if (isLive && liveBridge) {
+      setIsRefreshing(true);
+      try {
+        if (activeTab === 'templates') {
+          await liveBridge.onSyncTemplates();
+        } else {
+          await liveBridge.onRefreshLifecycle();
+        }
+      } finally {
+        setIsRefreshing(false);
+      }
+      return;
+    }
     setIsRefreshing(true);
     setTimeout(() => setIsRefreshing(false), 600);
   };
@@ -432,8 +531,8 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
             {activeTab === 'pipelines'
               ? selectedPipeline.id
               : activeTab === 'numbers'
-              ? selectedNumber.environment
-              : selectedTemplate.category}
+              ? selectedNumber?.environment || 'WABA'
+              : selectedTemplate?.category || 'TEMPLATES'}
           </span>
           {!isDesktop && (
             <button
@@ -471,14 +570,14 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
   "object": "whatsapp_business_account",
   "entry": [
     {
-      "id": "106540352242922",
+      "id": "${wabaIdDisplay}",
       "changes": [
         {
           "value": {
             "messaging_product": "whatsapp",
             "metadata": {
-              "display_phone_number": "${selectedNumber.displayNumber}",
-              "phone_number_id": "${selectedNumber.phoneId}"
+              "display_phone_number": "${selectedNumber?.displayNumber || '+62...'}",
+              "phone_number_id": "${selectedNumber?.phoneId || 'phone_number_id'}"
             },
             "contacts": [{ "profile": { "name": "Customer" }, "wa_id": "6282267933452" }],
             "messages": [{
@@ -498,30 +597,36 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
         </div>
       ) : activeTab === 'numbers' ? (
         <div className="p-4 sm:p-5 space-y-6 text-[13px]">
-          <div className="bg-[var(--app-modal)] border border-[var(--edge-card-alt)] rounded-xl p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-[15px] font-semibold text-[var(--fg-primary)]">
-                  {selectedNumber.displayNumber}
-                </h3>
-                <div className="text-[12px] text-[var(--fg-muted)] mt-0.5 truncate">
-                  {selectedNumber.verifiedName}
+          {selectedNumber ? (
+            <div className="bg-[var(--app-modal)] border border-[var(--edge-card-alt)] rounded-xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-semibold text-[var(--fg-primary)]">
+                    {selectedNumber.displayNumber}
+                  </h3>
+                  <div className="text-[12px] text-[var(--fg-muted)] mt-0.5 truncate">
+                    {selectedNumber.verifiedName}
+                  </div>
+                </div>
+                {renderQualityBadge(selectedNumber.quality)}
+              </div>
+
+              <div className="pt-2.5 border-t border-[var(--edge-card-alt)] text-[12px] space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--fg-subtle)]">Phone Number ID</span>
+                  <span className="text-[var(--fg-primary)] font-mono truncate">{selectedNumber.phoneId}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--fg-subtle)]">Verify Token</span>
+                  <span className="text-[var(--fg-primary)] font-mono truncate">{verifyTokenDisplay}</span>
                 </div>
               </div>
-              {renderQualityBadge(selectedNumber.quality)}
             </div>
-
-            <div className="pt-2.5 border-t border-[var(--edge-card-alt)] text-[12px] space-y-1.5">
-              <div className="flex justify-between gap-2">
-                <span className="text-[var(--fg-subtle)]">Phone Number ID</span>
-                <span className="text-[var(--fg-primary)] font-mono truncate">{selectedNumber.phoneId}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[var(--fg-subtle)]">Verify Token</span>
-                <span className="text-[var(--fg-primary)] font-mono truncate">foyer_prod_verify_9981a_sec</span>
-              </div>
+          ) : (
+            <div className="bg-[var(--app-modal)] border border-[var(--edge-card-alt)] rounded-xl p-4 text-[12.5px] text-[var(--fg-muted)]">
+              No phone number connected yet.
             </div>
-          </div>
+          )}
 
           <div>
             <div className="text-[11px] font-medium text-[var(--fg-subtle)] uppercase tracking-wider mb-2.5">
@@ -545,29 +650,37 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
         </div>
       ) : activeTab === 'templates' ? (
         <div className="p-4 sm:p-5 space-y-5 text-[13px]">
-          <div className="bg-[var(--app-modal)] border border-[var(--edge-card-alt)] rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[14px] font-mono font-medium text-[var(--fg-primary)] truncate">
-                {selectedTemplate.name}
-              </h3>
-              <span className="text-[11px] text-[var(--fg-muted)] shrink-0">
-                {selectedTemplate.language}
-              </span>
-            </div>
-            <p className="text-[12.5px] text-[var(--fg-secondary)] leading-relaxed bg-[var(--app-bot-input-bg)] border border-[var(--edge-bot-trace)] rounded-lg p-3 select-text">
-              {selectedTemplate.body}
-            </p>
-          </div>
-
-          {selectedTemplate.rejectionReason && (
-            <div className="rounded-xl bg-[var(--badge-err-bg)] border border-[var(--badge-err-border)] p-3.5 flex items-start gap-2.5 text-[12px] text-[var(--badge-err-body)]">
-              <AlertTriangle className="w-4 h-4 text-[var(--badge-err-dot)] shrink-0 mt-0.5" />
-              <div>
-                <div className="font-medium text-[var(--badge-err-heading)]">Meta Rejection Reason</div>
-                <p className="mt-0.5 text-[var(--badge-err-body)] leading-relaxed">
-                  {selectedTemplate.rejectionReason}
+          {selectedTemplate ? (
+            <>
+              <div className="bg-[var(--app-modal)] border border-[var(--edge-card-alt)] rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[14px] font-mono font-medium text-[var(--fg-primary)] truncate">
+                    {selectedTemplate.name}
+                  </h3>
+                  <span className="text-[11px] text-[var(--fg-muted)] shrink-0">
+                    {selectedTemplate.language}
+                  </span>
+                </div>
+                <p className="text-[12.5px] text-[var(--fg-secondary)] leading-relaxed bg-[var(--app-bot-input-bg)] border border-[var(--edge-bot-trace)] rounded-lg p-3 select-text">
+                  {selectedTemplate.body}
                 </p>
               </div>
+
+              {selectedTemplate.rejectionReason && (
+                <div className="rounded-xl bg-[var(--badge-err-bg)] border border-[var(--badge-err-border)] p-3.5 flex items-start gap-2.5 text-[12px] text-[var(--badge-err-body)]">
+                  <AlertTriangle className="w-4 h-4 text-[var(--badge-err-dot)] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-medium text-[var(--badge-err-heading)]">Meta Rejection Reason</div>
+                    <p className="mt-0.5 text-[var(--badge-err-body)] leading-relaxed">
+                      {selectedTemplate.rejectionReason}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="bg-[var(--app-modal)] border border-[var(--edge-card-alt)] rounded-xl p-4 text-[12.5px] text-[var(--fg-muted)]">
+              Select a template or sync templates from Meta Graph API.
             </div>
           )}
         </div>
@@ -659,7 +772,17 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
           onOpenWorkspace={onOpenWorkspace}
           onOpenSearch={onOpenSearch}
           actions={
-            hasData ? (
+            isLive ? (
+              <button
+                type="button"
+                onClick={() => setIsConnectModalOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12px] font-medium hover:opacity-90 transition-all cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="sm:hidden">Connect</span>
+                <span className="hidden sm:inline">{hasData ? 'Configure WABA' : 'Connect number'}</span>
+              </button>
+            ) : hasData ? (
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
@@ -672,7 +795,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHasData(false)}
+                  onClick={() => setDemoHasData(false)}
                   className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
                   title="Switch back to pristine empty state"
                   aria-label="Switch back to empty state"
@@ -684,7 +807,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={() => setHasData(true)}
+                onClick={() => setDemoHasData(true)}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
                 title="Load live demo state"
               >
@@ -711,7 +834,16 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
 
           {/* Right Header Actions */}
           <div className="flex items-center gap-2">
-            {hasData ? (
+            {isLive ? (
+              <button
+                type="button"
+                onClick={() => setIsConnectModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12px] font-medium hover:opacity-90 transition-all cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{hasData ? 'Configure WABA' : 'Connect number'}</span>
+              </button>
+            ) : hasData ? (
               <>
                 <button
                   type="button"
@@ -722,7 +854,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                   <span>Connect number</span>
                 </button>
                 <button
-                  onClick={() => setHasData(false)}
+                  onClick={() => setDemoHasData(false)}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
                   title="Switch back to pristine empty state"
                 >
@@ -732,7 +864,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
               </>
             ) : (
               <button
-                onClick={() => setHasData(true)}
+                onClick={() => setDemoHasData(true)}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
                 title="Load live demo state"
               >
@@ -745,9 +877,13 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* STATE A: PRISTINE EMPTY STATE                                             */}
+      {/* LOADING STATE                                                             */}
       {/* ========================================================================= */}
-      {!hasData ? (
+      {isLive && liveBridge?.loading ? (
+        <div className="flex-1 flex items-center justify-center">
+          <SpinnerBars />
+        </div>
+      ) : !hasData ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
           <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
             <img
@@ -762,13 +898,15 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
           </h2>
 
           <p className="text-[var(--fg-muted)] text-[13.5px] sm:text-[14px] leading-relaxed max-w-[380px] mb-6">
-            Connect your Meta WhatsApp Business Account via Embedded Signup and monitor edge webhook ingress.
+            {isLive
+              ? 'Connect your Meta WhatsApp Business Account via Cloud API credentials and monitor edge webhook ingress.'
+              : 'Connect your Meta WhatsApp Business Account via Embedded Signup and monitor edge webhook ingress.'}
           </p>
 
           <button
             type="button"
             data-touch-target="primary"
-            onClick={() => setHasData(true)}
+            onClick={() => (isLive ? setIsConnectModalOpen(true) : setDemoHasData(true))}
             className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[13px] font-medium hover:opacity-90 transition-all cursor-pointer"
           >
             Connect WhatsApp API
@@ -785,22 +923,24 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
             <div className="px-3 sm:px-6 pt-3.5 sm:pt-4 pb-2.5 sm:pb-3 border-b border-[var(--edge-row-div)] bg-[var(--app-strip-header)] shrink-0 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3 max-w-full">
-                  <SteepDropdown
-                    value={selectedNumberId}
-                    onChange={setSelectedNumberId}
-                    options={WABA_NUMBERS}
-                    headerTitle="Meta WhatsApp Cloud API v23.0"
-                    widthClass="w-[min(280px,calc(100vw-32px))] sm:w-[280px]"
-                  />
+                  {numbersList.length > 0 && (
+                    <SteepDropdown
+                      value={selectedNumber?.id || numbersList[0].id}
+                      onChange={setSelectedNumberId}
+                      options={numbersList}
+                      headerTitle="Meta WhatsApp Cloud API v23.0"
+                      widthClass="w-[min(280px,calc(100vw-32px))] sm:w-[280px]"
+                    />
+                  )}
 
                   <button
                     type="button"
-                    onClick={() => handleCopy('106540352242922', 'waba')}
+                    onClick={() => handleCopy(wabaIdDisplay, 'waba')}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--app-card)] border border-[var(--edge-card-inner)] text-[11.5px] text-[var(--fg-icon-alt)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer"
                     title="Copy WABA ID"
                   >
                     <span className="text-[var(--fg-faint)]">WABA</span>
-                    <span className="font-mono text-[var(--fg-body)]">106540352242922</span>
+                    <span className="font-mono text-[var(--fg-body)]">{wabaIdDisplay}</span>
                     {copiedField === 'waba' ? (
                       <Check className="w-3 h-3 text-[var(--badge-ok-dot)]" />
                     ) : (
@@ -808,7 +948,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     )}
                   </button>
 
-                  {renderQualityBadge(selectedNumber.quality)}
+                  {selectedNumber && renderQualityBadge(selectedNumber.quality)}
                 </div>
 
                 {/* Portfolio Tier Meter */}
@@ -830,8 +970,8 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                   {(
                     [
                       { id: 'pipelines', label: 'Webhook Pipelines', shortLabel: 'Pipelines' },
-                      { id: 'numbers', label: `Phone Numbers (${WABA_NUMBERS.length})`, shortLabel: `Numbers (${WABA_NUMBERS.length})` },
-                      { id: 'templates', label: `Templates (${MESSAGE_TEMPLATES.length})`, shortLabel: `Templates (${MESSAGE_TEMPLATES.length})` },
+                      { id: 'numbers', label: `Phone Numbers (${numbersList.length})`, shortLabel: `Numbers (${numbersList.length})` },
+                      { id: 'templates', label: `Templates (${templatesList.length})`, shortLabel: `Templates (${templatesList.length})` },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -875,9 +1015,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      handleCopy('https://ingress.foyer.app/webhooks/whatsapp', 'url')
-                    }
+                    onClick={() => handleCopy(callbackUrl, 'url')}
                     className="flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 rounded-lg text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover-alt)] transition-colors cursor-pointer shrink-0"
                     title="Copy Meta Ingress Callback URL"
                   >
@@ -896,7 +1034,9 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     title="Sync with Meta Graph API"
                     aria-label="Sync with Meta Graph API"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isRefreshing || liveBridge?.syncing ? 'animate-spin' : ''}`}
+                    />
                   </button>
                 </div>
               </div>
@@ -952,7 +1092,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     })}
 
                   {activeTab === 'numbers' &&
-                    WABA_NUMBERS.map((num) => {
+                    numbersList.map((num) => {
                       const isSelected = selectedNumberId === num.id && isMobileInspectorOpen;
                       return (
                         <button
@@ -1105,7 +1245,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--edge-row-div-alt)]">
-                          {WABA_NUMBERS.map((num) => {
+                          {numbersList.map((num) => {
                             const isSelected = selectedNumberId === num.id;
                             return (
                               <tr
@@ -1338,13 +1478,11 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--app-composer)] border border-[var(--edge-sheet)] px-3 py-1.5">
                       <span className="text-[var(--fg-editorial-muted)] shrink-0">Callback URL</span>
                       <span className="font-mono text-[var(--fg-secondary)] truncate">
-                        https://ingress.foyer.app/webhooks/whatsapp
+                        {callbackUrl}
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          handleCopy('https://ingress.foyer.app/webhooks/whatsapp', 'modal-url')
-                        }
+                        onClick={() => handleCopy(callbackUrl, 'modal-url')}
                         className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] shrink-0 cursor-pointer p-1"
                       >
                         {copiedField === 'modal-url' ? (
@@ -1357,20 +1495,62 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
 
                     <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--app-composer)] border border-[var(--edge-sheet)] px-3 py-1.5">
                       <span className="text-[var(--fg-editorial-muted)] shrink-0">Verify Token</span>
-                      <span className="font-mono text-[var(--fg-secondary)] truncate">
-                        foyer_prod_verify_9981a_sec
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy('foyer_prod_verify_9981a_sec', 'modal-token')}
-                        className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] shrink-0 cursor-pointer p-1"
-                      >
-                        {copiedField === 'modal-token' ? (
-                          <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                      {isLive ? (
+                        <>
+                          <input
+                            type="text"
+                            value={manualVerifyToken}
+                            onChange={(e) => setManualVerifyToken(e.target.value)}
+                            placeholder={
+                              liveBridge?.integration?.hasVerifyToken
+                                ? 'Configured (enter to rotate)'
+                                : 'Enter or generate verify token'
+                            }
+                            className="flex-1 min-w-0 bg-transparent font-mono text-[12px] text-[var(--fg-primary)] placeholder-[var(--fg-placeholder-dim)] focus:outline-none select-text"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setManualVerifyToken(
+                                `wabrix_verify_${Math.random().toString(36).slice(2, 10)}`
+                              )
+                            }
+                            className="text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] shrink-0 cursor-pointer px-1.5 py-0.5 rounded border border-[var(--edge-sheet)]"
+                          >
+                            Generate
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (manualVerifyToken) handleCopy(manualVerifyToken, 'modal-token');
+                            }}
+                            className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] shrink-0 cursor-pointer p-1"
+                          >
+                            {copiedField === 'modal-token' ? (
+                              <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-mono text-[var(--fg-secondary)] truncate">
+                            foyer_prod_verify_9981a_sec
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy('foyer_prod_verify_9981a_sec', 'modal-token')}
+                            className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] shrink-0 cursor-pointer p-1"
+                          >
+                            {copiedField === 'modal-token' ? (
+                              <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1445,6 +1625,13 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                   </div>
                 </div>
 
+                {(connectError || liveBridge?.error) && (
+                  <div className="rounded-lg bg-[var(--badge-err-bg)] border border-[var(--badge-err-border)] px-3 py-2 text-[12px] text-[var(--badge-err-body)] flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-[var(--badge-err-dot)] shrink-0" />
+                    <span>{connectError || liveBridge?.error}</span>
+                  </div>
+                )}
+
                 {connectVerified && (
                   <div className="rounded-lg bg-[var(--badge-ok-bg)] border border-[var(--badge-ok-border)] px-3 py-2 text-[12px] text-[var(--badge-ok-fg)] flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-[var(--badge-ok-dot)] shrink-0" />
@@ -1458,6 +1645,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     onClick={() => {
                       setIsConnectModalOpen(false);
                       setConnectVerified(false);
+                      setConnectError(null);
                     }}
                     className="min-h-[44px] sm:min-h-0 px-4 py-1.5 rounded-full text-[12.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer"
                   >
@@ -1465,10 +1653,45 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConnectVerified(true)}
-                    className="min-h-[44px] sm:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
+                    disabled={Boolean(liveBridge?.saving)}
+                    onClick={async () => {
+                      if (!isLive || !liveBridge) {
+                        setConnectVerified(true);
+                        return;
+                      }
+                      const wabaId = manualWabaId.trim();
+                      const phoneId = manualPhoneId.trim();
+                      if (!wabaId || !phoneId) {
+                        setConnectError('WABA ID and Phone Number ID are required.');
+                        return;
+                      }
+                      setConnectError(null);
+                      try {
+                        await liveBridge.onSaveIntegration({
+                          businessAccountId: wabaId,
+                          phoneNumberId: phoneId,
+                          accessToken: manualAccessToken.trim() || undefined,
+                          appSecret: manualAppSecret.trim() || undefined,
+                          verifyToken: manualVerifyToken.trim() || undefined,
+                          enabled: true,
+                        });
+                        await liveBridge.onRefreshLifecycle();
+                        setManualAccessToken('');
+                        setManualAppSecret('');
+                        setConnectVerified(true);
+                      } catch (err) {
+                        setConnectError(
+                          err instanceof Error ? err.message : 'Failed to save WABA credentials'
+                        );
+                      }
+                    }}
+                    className="min-h-[44px] sm:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
                   >
-                    {connectVerified ? 'Connected' : 'Verify & connect'}
+                    {liveBridge?.saving
+                      ? 'Saving...'
+                      : connectVerified
+                        ? 'Connected'
+                        : 'Verify & connect'}
                   </button>
                 </div>
               </div>
