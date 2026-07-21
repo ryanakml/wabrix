@@ -77,7 +77,10 @@ function LiveGatewayPage(props: GatewayPageProps) {
             ? t.status
             : 'paused',
         body: extractBodyText(t.components) || `Template: ${t.name}`,
-        rejectionReason: t.rejectionReason,
+        rejectionReason:
+          t.rejectionReason && t.rejectionReason.trim().toUpperCase() !== 'NONE'
+            ? t.rejectionReason
+            : null,
       }));
   }, [gw]);
 
@@ -85,12 +88,15 @@ function LiveGatewayPage(props: GatewayPageProps) {
     loading: gw === undefined,
     canManage: gw?.canManage ?? false,
     botConfigured: gw?.botConfigured ?? false,
+    linkedBotName: gw?.linkedBotName ?? null,
     saving,
     syncing,
     error,
     integration,
     blockers: [...(gw?.blockers ?? [])],
     templates,
+    templateSyncLogs: gw?.templateSyncLogs ?? [],
+    lifecycleEvents: gw?.lifecycleEvents ?? [],
     onSaveIntegration: async (input) => {
       setError(null);
       setSaving(true);

@@ -8,6 +8,22 @@ export interface GatewayTemplateItem {
   rejectionReason?: string | null;
 }
 
+export interface GatewayTemplateSyncLogItem {
+  id: string;
+  status: string;
+  action: string;
+  lastError: string | null;
+  createdAt: number;
+}
+
+export interface GatewayLifecycleEventItem {
+  id: string;
+  eventType: string;
+  status: string;
+  details: string | null;
+  createdAt: number;
+}
+
 export interface GatewayIntegrationSummary {
   enabled: boolean;
   connectionStatus: 'not_connected' | 'configured' | 'disabled';
@@ -29,12 +45,15 @@ export interface GatewayLiveBridge {
   loading: boolean;
   canManage: boolean;
   botConfigured: boolean;
+  linkedBotName: string | null;
   saving: boolean;
   syncing: boolean;
   error: string | null;
   integration: GatewayIntegrationSummary | null;
   blockers: string[];
   templates: GatewayTemplateItem[];
+  templateSyncLogs: GatewayTemplateSyncLogItem[];
+  lifecycleEvents: GatewayLifecycleEventItem[];
   onSaveIntegration: (input: {
     businessAccountId: string;
     phoneNumberId: string;
