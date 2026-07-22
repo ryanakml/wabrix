@@ -9,9 +9,12 @@ import {
   EyeOff,
   FileCode2,
   PanelLeft,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Webhook,
   X,
@@ -20,6 +23,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import SpinnerBars from '../components/common/SpinnerBars';
 import { useViewport } from '../hooks/useViewport';
+import { ConnectWabaWizardModal } from './ConnectWabaWizardModal';
 import type {
   GatewayIntegrationSummary,
   GatewayLifecycleEventItem,
@@ -167,6 +171,8 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
 }) => {
   const { isMobile, isDesktop } = useViewport();
   const isLive = Boolean(liveBridge);
+  const [demoConnected, setDemoConnected] = useState(true);
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<GatewayTab>('setup');
   const [searchFilter, setSearchFilter] = useState('');
@@ -188,7 +194,16 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
 
   const integration: GatewayIntegrationSummary | null = isLive
     ? liveBridge?.integration ?? null
-    : DEMO_INTEGRATION;
+    : demoConnected
+      ? DEMO_INTEGRATION
+      : null;
+
+  const hasConnectedCredentials = Boolean(
+    integration &&
+      (integration.businessAccountId.trim() ||
+        integration.phoneNumberId.trim() ||
+        integration.connectionStatus !== 'not_connected'),
+  );
 
   useEffect(() => {
     if (!integration) return;
@@ -370,7 +385,19 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
             ? 'Connected & webhook verified'
             : 'Credentials saved · webhook pending';
 
-  const headerActions = (
+  const headerActions = !hasConnectedCredentials ? (
+    !isLive ? (
+      <button
+        type="button"
+        onClick={() => setDemoConnected(true)}
+        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
+        title="Load live demo state"
+      >
+        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+        <span>Live demo state</span>
+      </button>
+    ) : null
+  ) : (
     <div className="flex items-center gap-2">
       <button
         type="button"
@@ -385,6 +412,29 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
           {activeTab === 'templates' ? 'Sync templates' : 'Verify connection'}
         </span>
       </button>
+
+      {canManage && (
+        <button
+          type="button"
+          onClick={() => setIsWizardOpen(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 md:py-1 rounded-md text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Setup wizard</span>
+        </button>
+      )}
+
+      {!isLive && (
+        <button
+          type="button"
+          onClick={() => setDemoConnected(false)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
+          title="Switch back to pristine empty state"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Empty state</span>
+        </button>
+      )}
 
       {activeTab === 'setup' && canManage && (
         <button
@@ -522,6 +572,33 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
       {isLive && liveBridge?.loading ? (
         <div className="flex-1 flex items-center justify-center">
           <SpinnerBars />
+        </div>
+      ) : !hasConnectedCredentials ? (
+        <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
+          <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
+            <img
+              src="/assets/steep/ill-targets-Crr4qUgI.png"
+              alt="WABA Gateway"
+              className="w-full h-full object-contain"
+            />
+          </div>
+
+          <h2 className="font-serif text-[24px] sm:text-[28px] text-[var(--fg-primary)] font-normal mb-2">
+            WABA Gateway
+          </h2>
+
+          <p className="text-[var(--fg-muted)] text-[13.5px] sm:text-[14px] leading-relaxed max-w-[380px] mb-6">
+            Connect your Meta WhatsApp Business Account via Cloud API credentials and monitor webhook readiness.
+          </p>
+
+          <button
+            type="button"
+            data-touch-target="primary"
+            onClick={() => setIsWizardOpen(true)}
+            className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[13px] font-medium hover:opacity-90 transition-all cursor-pointer"
+          >
+            Connect WhatsApp API
+          </button>
         </div>
       ) : (
         <>
@@ -1002,6 +1079,17 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
           )}
         </>
       )}
+
+      <ConnectWabaWizardModal
+        isOpen={isWizardOpen}
+        onClose={() => setIsWizardOpen(false)}
+        isLive={isLive}
+        liveBridge={liveBridge}
+        integration={integration}
+        callbackUrl={callbackUrl}
+        botConfigured={botConfigured}
+        onDemoConnected={() => setDemoConnected(true)}
+      />
     </div>
   );
 };
