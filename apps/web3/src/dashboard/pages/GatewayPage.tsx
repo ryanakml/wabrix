@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
   Check,
   Clock,
   Copy,
@@ -641,7 +640,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
             )}
           </div>
 
-          {/* TAB 1: SETUP & HEALTH (Left editorial config + Right Connection Status card) */}
+          {/* TAB 1: SETUP & HEALTH (Compact left config + compact right status card) */}
           {activeTab === 'setup' && (
             <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden min-h-0">
               {/* Left Column: Webhook & Meta Cloud API Credentials */}
@@ -654,225 +653,226 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     </div>
                   )}
 
-                  {/* 1. Webhook Configuration */}
+                  {/* 1. Webhook */}
                   <section className="space-y-3.5">
-                  <div>
-                    <h2 className="text-[15px] font-medium text-[var(--fg-editorial)]">
-                      Webhook endpoint
-                    </h2>
-                    <p className="text-[12.5px] text-[var(--fg-editorial-muted)] mt-0.5">
-                      Paste into Meta App → WhatsApp → Configuration and subscribe to{' '}
-                      <code className="font-mono text-[11.5px]">messages</code>.
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="space-y-1.5">
-                      <label className="text-[12px] text-[var(--fg-editorial-muted)]">
-                        Callback URL
-                      </label>
-                      <div className="flex items-center gap-2 rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] px-3.5 py-2.5">
-                        <span className="flex-1 font-mono text-[12.5px] text-[var(--fg-editorial)] truncate select-text">
-                          {callbackUrl}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(callbackUrl, 'callback-url')}
-                          className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer shrink-0"
-                          title="Copy Callback URL"
-                        >
-                          {copiedField === 'callback-url' ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[12px] text-[var(--fg-editorial-muted)]">
-                        Verify Token
-                      </label>
-                      <div className="flex items-center gap-2 rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus-within:border-[var(--edge-strong)] px-3.5 py-2">
-                        <input
-                          type="text"
-                          value={verifyToken}
-                          onChange={(e) => setVerifyToken(e.target.value)}
-                          disabled={!canManage}
-                          placeholder={
-                            integration?.hasVerifyToken
-                              ? 'Configured (enter new token to rotate)'
-                              : 'Enter or generate a verify token'
-                          }
-                          className="flex-1 min-w-0 bg-transparent font-mono text-[16px] md:text-[12.5px] text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text"
-                        />
-                        {canManage && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setVerifyToken(
-                                `wabrix_verify_${Math.random().toString(36).slice(2, 10)}`,
-                              )
-                            }
-                            className="text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] px-2 py-0.5 rounded-md border border-[var(--edge-sheet)] cursor-pointer shrink-0"
-                          >
-                            Generate
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (verifyToken) handleCopy(verifyToken, 'verify-token');
-                          }}
-                          className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer shrink-0"
-                          title="Copy Verify Token"
-                        >
-                          {copiedField === 'verify-token' ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
-                <div className="border-t border-[var(--edge-row-div)]" />
-
-                {/* 3. Meta Cloud API Credentials */}
-                <section className="space-y-3.5">
-                  <div className="flex items-baseline justify-between gap-2">
                     <div>
                       <h2 className="text-[15px] font-medium text-[var(--fg-editorial)]">
-                        Meta Cloud API credentials
+                        Webhook endpoint
                       </h2>
                       <p className="text-[12.5px] text-[var(--fg-editorial-muted)] mt-0.5">
-                        Tokens and App Secrets are encrypted at rest in Convex.
+                        Paste into Meta App → WhatsApp → Configuration and subscribe to{' '}
+                        <code className="font-mono text-[11.5px]">messages</code>.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowSecrets((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer shrink-0"
-                    >
-                      {showSecrets ? (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" />
-                      )}
-                      <span>{showSecrets ? 'Hide secrets' : 'Show secrets'}</span>
-                    </button>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div className="space-y-1.5">
-                      <label className="text-[12px] text-[var(--fg-editorial-muted)]">WABA ID</label>
-                      <input
-                        type="text"
-                        value={wabaId}
-                        onChange={(e) => setWabaId(e.target.value)}
-                        disabled={!canManage}
-                        placeholder="2215594839179646"
-                        className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
-                      />
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] text-[var(--fg-editorial-muted)]">
+                          Callback URL
+                        </label>
+                        <div className="flex items-center gap-2 rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] px-3.5 py-2.5">
+                          <span className="flex-1 font-mono text-[12.5px] text-[var(--fg-editorial)] truncate select-text">
+                            {callbackUrl}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(callbackUrl, 'callback-url')}
+                            className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer shrink-0"
+                            title="Copy Callback URL"
+                          >
+                            {copiedField === 'callback-url' ? (
+                              <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] text-[var(--fg-editorial-muted)]">
+                          Verify Token
+                        </label>
+                        <div className="flex items-center gap-2 rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus-within:border-[var(--edge-strong)] px-3.5 py-2">
+                          <input
+                            type="text"
+                            value={verifyToken}
+                            onChange={(e) => setVerifyToken(e.target.value)}
+                            disabled={!canManage}
+                            placeholder={
+                              integration?.hasVerifyToken
+                                ? 'Configured (enter new token to rotate)'
+                                : 'Enter or generate a verify token'
+                            }
+                            className="flex-1 min-w-0 bg-transparent font-mono text-[16px] md:text-[12.5px] text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text"
+                          />
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVerifyToken(
+                                  `wabrix_verify_${Math.random().toString(36).slice(2, 10)}`,
+                                )
+                              }
+                              className="text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] px-2 py-0.5 rounded-md border border-[var(--edge-sheet)] cursor-pointer shrink-0"
+                            >
+                              Generate
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (verifyToken) handleCopy(verifyToken, 'verify-token');
+                            }}
+                            className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer shrink-0"
+                            title="Copy Verify Token"
+                          >
+                            {copiedField === 'verify-token' ? (
+                              <Check className="w-3.5 h-3.5 text-[var(--badge-ok-dot)]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <div className="space-y-1.5">
-                      <label className="text-[12px] text-[var(--fg-editorial-muted)]">
-                        Phone Number ID
-                      </label>
-                      <input
-                        type="text"
-                        value={phoneId}
-                        onChange={(e) => setPhoneId(e.target.value)}
-                        disabled={!canManage}
-                        placeholder="1029662463560881"
-                        className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
-                      />
-                    </div>
-                  </div>
+                  </section>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[12px] text-[var(--fg-editorial-muted)]">
-                      System User Permanent Access Token
-                    </label>
-                    <input
-                      type={showSecrets ? 'text' : 'password'}
-                      value={accessToken}
-                      onChange={(e) => setAccessToken(e.target.value)}
-                      disabled={!canManage}
-                      placeholder={
-                        integration?.hasAccessToken ? 'Saved (enter to replace)' : 'EAAG...'
-                      }
-                      className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
-                    />
-                  </div>
+                  <div className="border-t border-[var(--edge-row-div)]" />
 
-                  <div className="space-y-1.5">
-                    <label className="text-[12px] text-[var(--fg-editorial-muted)]">
-                      Meta App Secret (HMAC-SHA256)
-                    </label>
-                    <input
-                      type={showSecrets ? 'text' : 'password'}
-                      value={appSecret}
-                      onChange={(e) => setAppSecret(e.target.value)}
-                      disabled={!canManage}
-                      placeholder={
-                        integration?.hasAppSecret
-                          ? 'Saved (enter to replace)'
-                          : '32-char Meta App Secret'
-                      }
-                      className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
-                    />
-                  </div>
-
-                  {/* Runtime toggle pill matching Bot Studio Guardrails pills */}
-                  {canManage && (
-                    <div className="pt-1 flex flex-wrap items-center gap-2.5">
+                  {/* 2. Credentials */}
+                  <section className="space-y-3.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-medium text-[var(--fg-editorial)]">
+                          Meta Cloud API credentials
+                        </h2>
+                        <p className="text-[12.5px] text-[var(--fg-editorial-muted)] mt-0.5">
+                          Tokens and App Secrets are encrypted at rest in Convex.
+                        </p>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setEnabled((v) => !v)}
-                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] border transition-colors cursor-pointer ${
-                          enabled
-                            ? 'bg-[var(--badge-ok-bg)] border-[var(--badge-ok-border)] text-[var(--badge-ok-fg)]'
-                            : 'bg-[var(--app-sheet)] border-[var(--edge-sheet)] text-[var(--fg-muted)]'
-                        }`}
+                        onClick={() => setShowSecrets((v) => !v)}
+                        className="inline-flex items-center gap-1 text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer shrink-0"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Gateway {enabled ? 'Enabled' : 'Disabled'}</span>
+                        {showSecrets ? (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                        <span>{showSecrets ? 'Hide secrets' : 'Show secrets'}</span>
                       </button>
-
-                      {integration?.lastTemplateSyncAt && (
-                        <span className="text-[11.5px] text-[var(--fg-muted)]">
-                          Last template sync {formatRelativeTime(integration.lastTemplateSyncAt)}
-                        </span>
-                      )}
                     </div>
-                  )}
-                </section>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] text-[var(--fg-editorial-muted)]">
+                          WABA ID
+                        </label>
+                        <input
+                          type="text"
+                          value={wabaId}
+                          onChange={(e) => setWabaId(e.target.value)}
+                          disabled={!canManage}
+                          placeholder="2215594839179646"
+                          className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[12px] text-[var(--fg-editorial-muted)]">
+                          Phone Number ID
+                        </label>
+                        <input
+                          type="text"
+                          value={phoneId}
+                          onChange={(e) => setPhoneId(e.target.value)}
+                          disabled={!canManage}
+                          placeholder="1029662463560881"
+                          className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] text-[var(--fg-editorial-muted)]">
+                        System User Permanent Access Token
+                      </label>
+                      <input
+                        type={showSecrets ? 'text' : 'password'}
+                        value={accessToken}
+                        onChange={(e) => setAccessToken(e.target.value)}
+                        disabled={!canManage}
+                        placeholder={
+                          integration?.hasAccessToken ? 'Saved (enter to replace)' : 'EAAG...'
+                        }
+                        className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[12px] text-[var(--fg-editorial-muted)]">
+                        Meta App Secret (HMAC-SHA256)
+                      </label>
+                      <input
+                        type={showSecrets ? 'text' : 'password'}
+                        value={appSecret}
+                        onChange={(e) => setAppSecret(e.target.value)}
+                        disabled={!canManage}
+                        placeholder={
+                          integration?.hasAppSecret
+                            ? 'Saved (enter to replace)'
+                            : '32-char Meta App Secret'
+                        }
+                        className="w-full rounded-xl bg-[var(--app-sheet)] border border-[var(--edge-sheet)] focus:border-[var(--edge-strong)] px-3.5 py-2.5 text-[16px] md:text-[13px] font-mono text-[var(--fg-editorial)] placeholder-[var(--fg-placeholder)] focus:outline-none select-text transition-colors"
+                      />
+                    </div>
+
+                    {canManage && (
+                      <div className="pt-1 flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setEnabled((v) => !v)}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] border transition-colors cursor-pointer ${
+                            enabled
+                              ? 'bg-[var(--badge-ok-bg)] border-[var(--badge-ok-border)] text-[var(--badge-ok-fg)]'
+                              : 'bg-[var(--app-sheet)] border-[var(--edge-sheet)] text-[var(--fg-muted)]'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Gateway {enabled ? 'Enabled' : 'Disabled'}</span>
+                        </button>
+
+                        {integration?.lastTemplateSyncAt && (
+                          <span className="text-[11.5px] text-[var(--fg-muted)]">
+                            Last template sync {formatRelativeTime(integration.lastTemplateSyncAt)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </section>
                 </div>
               </div>
 
-              {/* Right Column: Connection Status Card (consistent with Bot Studio right card) */}
+              {/* Right Column: Compact Connection Status Card */}
               <aside
-                className={`w-full lg:w-[350px] xl:w-[380px] shrink-0 px-4 sm:px-8 lg:py-4 lg:pr-4 lg:pl-1 flex flex-col lg:overflow-hidden ${
-                  isMobile ? 'pb-24' : 'pb-8 lg:pb-4'
+                className={`w-full lg:w-[310px] xl:w-[330px] shrink-0 px-4 sm:px-8 lg:py-5 lg:pr-5 lg:pl-0 ${
+                  isMobile ? 'pb-24' : 'pb-6'
                 }`}
               >
-                <div className="flex-1 rounded-2xl bg-[var(--app-stage)] border border-[var(--edge-bot-card)] flex flex-col overflow-hidden min-h-0">
-                  <div className="px-5 py-4 border-b border-[var(--edge-hairline)] flex items-center justify-between gap-2 shrink-0">
+                <div className="rounded-2xl bg-[var(--app-stage)] border border-[var(--edge-bot-card)] overflow-hidden">
+                  <div className="px-4 py-3.5 border-b border-[var(--edge-hairline)] flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-[13.5px] font-medium text-[var(--fg-primary)]">
+                      <h2 className="text-[13px] font-medium text-[var(--fg-primary)]">
                         Connection status
                       </h2>
-                      <div className="mt-1">{renderDotStatus(connectionSummary, connectionTone)}</div>
+                      <div className="mt-0.5">{renderDotStatus(connectionSummary, connectionTone)}</div>
                     </div>
                     <button
                       type="button"
                       onClick={handleVerifyConnection}
                       disabled={isRefreshing || Boolean(liveBridge?.syncing)}
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--fg-icon-alt)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-row-selected)] disabled:opacity-50 transition-colors cursor-pointer"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--fg-icon-alt)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-row-selected)] disabled:opacity-50 transition-colors cursor-pointer"
                       title="Verify connection"
                     >
                       <RefreshCw
@@ -883,11 +883,11 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto scrollbar-thin p-5 space-y-5">
+                  <div className="p-4 space-y-3">
                     {blockers.length > 0 && (
-                      <div className="rounded-xl bg-[var(--badge-warn-bg)] border border-[var(--badge-warn-border)] px-3.5 py-3 space-y-1.5 text-[12px]">
+                      <div className="rounded-xl bg-[var(--badge-warn-bg)] border border-[var(--badge-warn-border)] px-3 py-2 space-y-1 text-[11.5px]">
                         {blockers.map((b) => (
-                          <div key={b} className="flex items-start gap-2 text-[var(--fg-secondary)]">
+                          <div key={b} className="flex items-start gap-1.5 text-[var(--fg-secondary)]">
                             <AlertTriangle className="w-3.5 h-3.5 text-[var(--badge-warn-dot)] shrink-0 mt-0.5" />
                             <span>{formatBlocker(b)}</span>
                           </div>
@@ -895,8 +895,8 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                       </div>
                     )}
 
-                    <div className="divide-y divide-[var(--edge-row-div)] text-[12.5px]">
-                      <div className="py-3 flex items-center justify-between gap-3">
+                    <div className="divide-y divide-[var(--edge-row-div)] text-[12px]">
+                      <div className="py-2 flex items-center justify-between gap-2">
                         <span className="text-[var(--fg-muted)]">Credentials</span>
                         {renderDotStatus(
                           integration?.hasAccessToken && integration?.hasAppSecret
@@ -905,8 +905,8 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                           integration?.hasAccessToken && integration?.hasAppSecret ? 'ok' : 'warn',
                         )}
                       </div>
-                      <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[var(--fg-muted)]">Phone verification</span>
+                      <div className="py-2 flex items-center justify-between gap-2">
+                        <span className="text-[var(--fg-muted)]">Phone</span>
                         {renderDotStatus(
                           integration?.phoneVerificationStatus ?? 'missing',
                           integration?.phoneVerificationStatus === 'verified'
@@ -916,13 +916,10 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                               : 'warn',
                         )}
                       </div>
-                      <div className="py-3 flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[var(--fg-muted)]">Webhook events</div>
-                          <div className="text-[11px] text-[var(--fg-subtle)]">
-                            Last: {formatRelativeTime(integration?.lastWebhookEventAt)}
-                          </div>
-                        </div>
+                      <div className="py-2 flex items-center justify-between gap-2">
+                        <span className="text-[var(--fg-muted)]">
+                          Webhook · {formatRelativeTime(integration?.lastWebhookEventAt)}
+                        </span>
                         {renderDotStatus(
                           integration?.webhookStatus ?? 'pending',
                           integration?.webhookStatus === 'receiving' ||
@@ -931,54 +928,12 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                             : 'warn',
                         )}
                       </div>
-                      <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[var(--fg-muted)] flex items-center gap-1.5">
-                          <Bot className="w-3.5 h-3.5" />
-                          <span>AI Bot</span>
-                        </span>
+                      <div className="py-2 flex items-center justify-between gap-2">
+                        <span className="text-[var(--fg-muted)]">AI Bot</span>
                         {renderDotStatus(
                           botConfigured ? linkedBotName || 'Configured' : 'Not linked',
                           botConfigured ? 'ok' : 'warn',
                         )}
-                      </div>
-                    </div>
-
-                    <div className="border-t border-[var(--edge-row-div)] pt-4 space-y-2.5 text-[12px]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-subtle)]">WABA ID</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(integration?.businessAccountId ?? '', 'st-waba')}
-                          className="inline-flex items-center gap-1.5 font-mono text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] cursor-pointer"
-                        >
-                          <span>{integration?.businessAccountId || '—'}</span>
-                          {copiedField === 'st-waba' ? (
-                            <Check className="w-3 h-3 text-[var(--badge-ok-dot)]" />
-                          ) : (
-                            <Copy className="w-3 h-3 text-[var(--fg-faint)]" />
-                          )}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-subtle)]">Phone ID</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(integration?.phoneNumberId ?? '', 'st-phone')}
-                          className="inline-flex items-center gap-1.5 font-mono text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] cursor-pointer"
-                        >
-                          <span>{integration?.phoneNumberId || '—'}</span>
-                          {copiedField === 'st-phone' ? (
-                            <Check className="w-3 h-3 text-[var(--badge-ok-dot)]" />
-                          ) : (
-                            <Copy className="w-3 h-3 text-[var(--fg-faint)]" />
-                          )}
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-subtle)]">Templates synced</span>
-                        <span className="text-[var(--fg-secondary)]">
-                          {templates.length} · {formatRelativeTime(integration?.lastTemplateSyncAt)}
-                        </span>
                       </div>
                     </div>
                   </div>
