@@ -12,7 +12,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Webhook,
@@ -186,7 +185,6 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
   const [accessToken, setAccessToken] = useState('');
   const [appSecret, setAppSecret] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
-  const [enabled, setEnabled] = useState(true);
   const [showSecrets, setShowSecrets] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -208,7 +206,6 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
     if (!integration) return;
     setWabaId(integration.businessAccountId);
     setPhoneId(integration.phoneNumberId);
-    setEnabled(integration.enabled);
   }, [integration]);
 
   const templates: GatewayTemplateItem[] = useMemo(
@@ -268,7 +265,6 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
   const isDirty = Boolean(
     wabaId.trim() !== (integration?.businessAccountId ?? '') ||
       phoneId.trim() !== (integration?.phoneNumberId ?? '') ||
-      enabled !== (integration?.enabled ?? true) ||
       accessToken.trim() ||
       appSecret.trim() ||
       verifyToken.trim(),
@@ -330,7 +326,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
         accessToken: accessToken.trim() || undefined,
         appSecret: appSecret.trim() || undefined,
         verifyToken: verifyToken.trim() || undefined,
-        enabled,
+        enabled: true,
       });
       await liveBridge.onRefreshLifecycle();
       setAccessToken('');
@@ -828,51 +824,40 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                       />
                     </div>
 
-                    {canManage && (
-                      <div className="pt-1 flex flex-wrap items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setEnabled((v) => !v)}
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] border transition-colors cursor-pointer ${
-                            enabled
-                              ? 'bg-[var(--badge-ok-bg)] border-[var(--badge-ok-border)] text-[var(--badge-ok-fg)]'
-                              : 'bg-[var(--app-sheet)] border-[var(--edge-sheet)] text-[var(--fg-muted)]'
-                          }`}
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>Gateway {enabled ? 'Enabled' : 'Disabled'}</span>
-                        </button>
-
-                        {integration?.lastTemplateSyncAt && (
-                          <span className="text-[11.5px] text-[var(--fg-muted)]">
-                            Last template sync {formatRelativeTime(integration.lastTemplateSyncAt)}
-                          </span>
-                        )}
+                    {integration?.lastTemplateSyncAt && (
+                      <div className="text-[11.5px] text-[var(--fg-muted)]">
+                        Last template sync {formatRelativeTime(integration.lastTemplateSyncAt)}
                       </div>
                     )}
                   </section>
                 </div>
               </div>
 
-              {/* Right Column: Compact Connection Status Card */}
+              {/* Right Column: Overview-styled Connection Status Floater */}
               <aside
-                className={`w-full lg:w-[310px] xl:w-[330px] shrink-0 px-4 sm:px-8 lg:py-5 lg:pr-5 lg:pl-0 ${
+                className={`w-full lg:w-[310px] xl:w-[330px] shrink-0 px-4 sm:px-8 lg:py-6 lg:pr-6 lg:pl-0 ${
                   isMobile ? 'pb-24' : 'pb-6'
                 }`}
               >
-                <div className="rounded-2xl bg-[var(--app-stage)] border border-[var(--edge-bot-card)] overflow-hidden">
-                  <div className="px-4 py-3.5 border-b border-[var(--edge-hairline)] flex items-center justify-between gap-2">
+                <article
+                  className={`lg:sticky lg:top-6 rounded-2xl ring-1 ring-inset transition-colors p-4 sm:p-5 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)] space-y-3.5 ${
+                    connectionTone === 'ok' && blockers.length === 0
+                      ? 'bg-[var(--bento-green-bg)] ring-[var(--bento-green-border)]'
+                      : 'bg-[var(--bento-neutral-bg)] ring-[var(--bento-neutral-border)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h2 className="text-[13px] font-medium text-[var(--fg-primary)]">
+                      <h2 className="text-[13px] font-medium text-[var(--fg-primary-90)] leading-snug">
                         Connection status
                       </h2>
-                      <div className="mt-0.5">{renderDotStatus(connectionSummary, connectionTone)}</div>
+                      <div className="mt-1">{renderDotStatus(connectionSummary, connectionTone)}</div>
                     </div>
                     <button
                       type="button"
                       onClick={handleVerifyConnection}
                       disabled={isRefreshing || Boolean(liveBridge?.syncing)}
-                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--fg-icon-alt)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-row-selected)] disabled:opacity-50 transition-colors cursor-pointer"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] disabled:opacity-50 transition-colors cursor-pointer shrink-0"
                       title="Verify connection"
                     >
                       <RefreshCw
@@ -883,61 +868,59 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                     </button>
                   </div>
 
-                  <div className="p-4 space-y-3">
-                    {blockers.length > 0 && (
-                      <div className="rounded-xl bg-[var(--badge-warn-bg)] border border-[var(--badge-warn-border)] px-3 py-2 space-y-1 text-[11.5px]">
-                        {blockers.map((b) => (
-                          <div key={b} className="flex items-start gap-1.5 text-[var(--fg-secondary)]">
-                            <AlertTriangle className="w-3.5 h-3.5 text-[var(--badge-warn-dot)] shrink-0 mt-0.5" />
-                            <span>{formatBlocker(b)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                  {blockers.length > 0 && (
+                    <div className="rounded-xl bg-[var(--badge-warn-bg)] border border-[var(--badge-warn-border)] px-3 py-2 space-y-1 text-[11.5px]">
+                      {blockers.map((b) => (
+                        <div key={b} className="flex items-start gap-1.5 text-[var(--fg-secondary)]">
+                          <AlertTriangle className="w-3.5 h-3.5 text-[var(--badge-warn-dot)] shrink-0 mt-0.5" />
+                          <span>{formatBlocker(b)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-                    <div className="divide-y divide-[var(--edge-row-div)] text-[12px]">
-                      <div className="py-2 flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-muted)]">Credentials</span>
-                        {renderDotStatus(
-                          integration?.hasAccessToken && integration?.hasAppSecret
-                            ? 'Saved'
-                            : 'Incomplete',
-                          integration?.hasAccessToken && integration?.hasAppSecret ? 'ok' : 'warn',
-                        )}
-                      </div>
-                      <div className="py-2 flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-muted)]">Phone</span>
-                        {renderDotStatus(
-                          integration?.phoneVerificationStatus ?? 'missing',
-                          integration?.phoneVerificationStatus === 'verified'
-                            ? 'ok'
-                            : integration?.phoneVerificationStatus === 'failed'
-                              ? 'err'
-                              : 'warn',
-                        )}
-                      </div>
-                      <div className="py-2 flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-muted)]">
-                          Webhook · {formatRelativeTime(integration?.lastWebhookEventAt)}
-                        </span>
-                        {renderDotStatus(
-                          integration?.webhookStatus ?? 'pending',
-                          integration?.webhookStatus === 'receiving' ||
-                            integration?.webhookStatus === 'verified'
-                            ? 'ok'
+                  <div className="divide-y divide-[var(--edge-row-div)] text-[12px]">
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-[var(--fg-muted)]">Credentials</span>
+                      {renderDotStatus(
+                        integration?.hasAccessToken && integration?.hasAppSecret
+                          ? 'Saved'
+                          : 'Incomplete',
+                        integration?.hasAccessToken && integration?.hasAppSecret ? 'ok' : 'warn',
+                      )}
+                    </div>
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-[var(--fg-muted)]">Phone</span>
+                      {renderDotStatus(
+                        integration?.phoneVerificationStatus ?? 'missing',
+                        integration?.phoneVerificationStatus === 'verified'
+                          ? 'ok'
+                          : integration?.phoneVerificationStatus === 'failed'
+                            ? 'err'
                             : 'warn',
-                        )}
-                      </div>
-                      <div className="py-2 flex items-center justify-between gap-2">
-                        <span className="text-[var(--fg-muted)]">AI Bot</span>
-                        {renderDotStatus(
-                          botConfigured ? linkedBotName || 'Configured' : 'Not linked',
-                          botConfigured ? 'ok' : 'warn',
-                        )}
-                      </div>
+                      )}
+                    </div>
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-[var(--fg-muted)]">
+                        Webhook · {formatRelativeTime(integration?.lastWebhookEventAt)}
+                      </span>
+                      {renderDotStatus(
+                        integration?.webhookStatus ?? 'pending',
+                        integration?.webhookStatus === 'receiving' ||
+                          integration?.webhookStatus === 'verified'
+                          ? 'ok'
+                          : 'warn',
+                      )}
+                    </div>
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-[var(--fg-muted)]">AI Bot</span>
+                      {renderDotStatus(
+                        botConfigured ? linkedBotName || 'Configured' : 'Not linked',
+                        botConfigured ? 'ok' : 'warn',
+                      )}
                     </div>
                   </div>
-                </div>
+                </article>
               </aside>
             </div>
           )}
