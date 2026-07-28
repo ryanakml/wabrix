@@ -65,4 +65,5 @@ export interface GatewayLiveBridge {
   onRefreshLifecycle: () => Promise<void>;
   onSyncTemplates: () => Promise<void>;
   onArchiveTemplate: (id: string) => Promise<void>;
+  onDisconnect: () => Promise<void>;
 }
