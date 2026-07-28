@@ -738,6 +738,24 @@ export const saveWhatsAppIntegration = mutation({
   },
 });
 
+export const disconnectWhatsAppIntegration = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const access = await assertHasRole(ctx, "org:admin");
+    const existing = await ctx.db
+      .query("whatsappIntegrations")
+      .withIndex("by_org", (q) => q.eq("organizationId", access.organizationId))
+      .first();
+
+    if (!existing) {
+      return { disconnected: false };
+    }
+
+    await ctx.db.delete(existing._id);
+    return { disconnected: true };
+  },
+});
+
 export const saveWhatsAppTemplate = mutation({
   args: {
     templateId: v.optional(v.id("whatsappTemplates")),

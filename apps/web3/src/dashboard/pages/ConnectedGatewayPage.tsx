@@ -36,6 +36,7 @@ function LiveGatewayPage(props: GatewayPageProps) {
 
   const gw = useQuery(api.whatsapp.getWhatsAppIntegrationState, {});
   const saveIntegration = useMutation(api.whatsapp.saveWhatsAppIntegration);
+  const disconnectIntegration = useMutation(api.whatsapp.disconnectWhatsAppIntegration);
   const archiveTemplate = useMutation(api.whatsapp.archiveWhatsAppTemplate);
   const syncTemplates = useAction(api.whatsappAction.syncWhatsAppTemplates);
   const refreshLifecycle = useAction(api.whatsappAction.refreshWhatsAppLifecycle);
@@ -144,6 +145,17 @@ function LiveGatewayPage(props: GatewayPageProps) {
         await archiveTemplate({ templateId: id as GenericId<'whatsappTemplates'> });
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to archive template.');
+      }
+    },
+    onDisconnect: async () => {
+      setError(null);
+      setSaving(true);
+      try {
+        await disconnectIntegration({});
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to disconnect WhatsApp.');
+      } finally {
+        setSaving(false);
       }
     },
   };
