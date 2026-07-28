@@ -22,6 +22,7 @@ import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
 import SpinnerBars from '../components/common/SpinnerBars';
 import { useViewport } from '../hooks/useViewport';
 import { ConnectWabaWizardModal } from './ConnectWabaWizardModal';
+import { QuickConnectWabaModal } from './QuickConnectWabaModal';
 import type {
   GatewayIntegrationSummary,
   GatewayLifecycleEventItem,
@@ -170,6 +171,7 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
   const { isMobile, isDesktop } = useViewport();
   const isLive = Boolean(liveBridge);
   const [demoConnected, setDemoConnected] = useState(true);
+  const [isQuickConnectOpen, setIsQuickConnectOpen] = useState(false);
   const [isWizardOpen, setIsWizardOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<GatewayTab>('setup');
@@ -586,14 +588,23 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
             Connect your Meta WhatsApp Business Account via Cloud API credentials and monitor webhook readiness.
           </p>
 
-          <button
-            type="button"
-            data-touch-target="primary"
-            onClick={() => setIsWizardOpen(true)}
-            className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[13px] font-medium hover:opacity-90 transition-all cursor-pointer"
-          >
-            Connect WhatsApp API
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              data-touch-target="primary"
+              onClick={() => setIsQuickConnectOpen(true)}
+              className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[13px] font-medium hover:opacity-90 transition-all cursor-pointer"
+            >
+              Quick connect
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsWizardOpen(true)}
+              className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
+            >
+              Connect manually
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -1079,6 +1090,17 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
           )}
         </>
       )}
+
+      <QuickConnectWabaModal
+        isOpen={isQuickConnectOpen}
+        onClose={() => setIsQuickConnectOpen(false)}
+        onSwitchToGuided={() => setIsWizardOpen(true)}
+        isLive={isLive}
+        liveBridge={liveBridge}
+        integration={integration}
+        callbackUrl={callbackUrl}
+        onDemoConnected={() => setDemoConnected(true)}
+      />
 
       <ConnectWabaWizardModal
         isOpen={isWizardOpen}
