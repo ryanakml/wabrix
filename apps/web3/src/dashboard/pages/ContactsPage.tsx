@@ -413,7 +413,6 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
       {!isDesktop ? (
         <PageHeader
           title="Contacts"
-          icon={<User className="w-3.5 h-3.5 text-[var(--fg-icon-alt)] hidden sm:block" />}
           onOpenMobileNav={onOpenMobileNav}
           workspaceInitial={workspaceInitial}
           workspaceName={workspaceName}
@@ -466,7 +465,6 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
                 <PanelLeft className="w-4 h-4" />
               </button>
             )}
-            <User className="w-3.5 h-3.5 text-[var(--fg-icon-alt)]" />
             <h1 className="text-[13.5px] font-medium text-[var(--fg-primary-95)]">Contacts</h1>
           </div>
 
