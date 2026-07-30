@@ -14,7 +14,6 @@ import {
   Search,
   Sparkles,
   Trash2,
-  Webhook,
   X,
 } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
@@ -536,7 +535,6 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
       {!isDesktop ? (
         <PageHeader
           title="WABA Gateway"
-          icon={<Webhook className="w-4 h-4 text-[var(--fg-icon-alt)] hidden sm:block" />}
           onOpenMobileNav={onOpenMobileNav}
           workspaceInitial={workspaceInitial}
           workspaceName={workspaceName}
@@ -557,7 +555,6 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
                 <PanelLeft className="w-4 h-4" />
               </button>
             )}
-            <Webhook className="w-4 h-4 text-[var(--fg-icon-alt)]" />
             <h1 className="text-[14px] font-medium text-[var(--fg-primary-95)] tracking-tight">
               WABA Gateway
             </h1>

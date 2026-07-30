@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
-  Bot,
   RotateCcw,
   PanelLeft,
   Plus,
@@ -466,7 +465,6 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
       {!isDesktop ? (
         <PageHeader
           title="Bot Studio"
-          icon={<Bot className="w-4 h-4 text-[var(--fg-icon-alt)] hidden sm:block" />}
           onOpenMobileNav={onOpenMobileNav}
           workspaceInitial={workspaceInitial}
           workspaceName={workspaceName}
@@ -486,7 +484,6 @@ export const BotStudioPage: React.FC<BotStudioPageProps> = ({
                 <PanelLeft className="w-4 h-4" />
               </button>
             )}
-            <Bot className="w-4 h-4 text-[var(--fg-icon-alt)]" />
             <h1 className="text-[14px] font-medium text-[var(--fg-primary-95)] tracking-tight">Bot Studio</h1>
           </div>
 
