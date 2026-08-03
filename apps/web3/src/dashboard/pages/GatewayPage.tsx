@@ -198,9 +198,9 @@ export const GatewayPage: React.FC<GatewayPageProps> = ({
 
   const hasConnectedCredentials = Boolean(
     integration &&
-      (integration.businessAccountId.trim() ||
-        integration.phoneNumberId.trim() ||
-        integration.connectionStatus !== 'not_connected'),
+      integration.businessAccountId.trim().length > 0 &&
+      integration.phoneNumberId.trim().length > 0 &&
+      integration.connectionStatus !== 'not_connected',
   );
 
   useEffect(() => {
