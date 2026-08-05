@@ -591,11 +591,21 @@ export const ManualWabaTutorialView: React.FC<ManualWabaTutorialViewProps> = ({
             {step === 3 && (
               <button
                 type="button"
-                disabled={verifying || Boolean(liveBridge?.saving)}
-                onClick={() => saveCredentialsAndAdvance(4)}
-                className="px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                onClick={() => {
+                  if (!accessToken.trim() && !integration?.hasAccessToken) {
+                    setError('Permanent access token is required.');
+                    return;
+                  }
+                  if (!appSecret.trim() && !integration?.hasAppSecret) {
+                    setError('Meta App Secret is required.');
+                    return;
+                  }
+                  setError(null);
+                  setStep(4);
+                }}
+                className="px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
               >
-                {verifying || liveBridge?.saving ? 'Saving...' : 'Save & continue →'}
+                Next →
               </button>
             )}
 
@@ -603,10 +613,16 @@ export const ManualWabaTutorialView: React.FC<ManualWabaTutorialViewProps> = ({
               <button
                 type="button"
                 disabled={verifying || Boolean(liveBridge?.saving)}
-                onClick={() => saveCredentialsAndAdvance(5)}
+                onClick={() => {
+                  if (!verifyToken.trim() && !integration?.hasVerifyToken) {
+                    setError('Enter or generate a Verify Token before continuing.');
+                    return;
+                  }
+                  void saveCredentialsAndAdvance(5);
+                }}
                 className="px-4 py-1.5 rounded-full bg-[var(--action-primary-bg)] text-[var(--action-primary-fg)] text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
-                {verifying || liveBridge?.saving ? 'Verifying...' : 'Verify details →'}
+                {verifying || liveBridge?.saving ? 'Verifying...' : 'Save & verify →'}
               </button>
             )}
 

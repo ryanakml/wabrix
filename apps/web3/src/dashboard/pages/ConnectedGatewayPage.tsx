@@ -10,6 +10,21 @@ import type {
   GatewayTemplateItem,
 } from './gatewayTypes';
 
+function formatError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : '';
+  if (!raw) return fallback;
+  const cleaned = raw
+    .replace(/\[CONVEX[^\]]*\]\s*/g, '')
+    .replace(/\[Request ID:[^\]]*\]\s*/g, '')
+    .replace(/Server Error\s*/g, '')
+    .replace(/Uncaught Error:\s*/g, '')
+    .replace(/\s*at handler\s*\([^)]*\)\s*/g, '')
+    .replace(/\s*Called by client\s*/g, '')
+    .replace(/^Validation Error:\s*/i, '')
+    .trim();
+  return cleaned || fallback;
+}
+
 function deriveCallbackUrl(): string {
   const ingress = import.meta.env.VITE_INGRESS_URL?.trim();
   if (ingress) return ingress;
@@ -111,8 +126,9 @@ function LiveGatewayPage(props: GatewayPageProps) {
           enabled: input.enabled,
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to save WABA integration.');
-        throw err;
+        const msg = formatError(err, 'Failed to save WABA integration.');
+        setError(msg);
+        throw new Error(msg);
       } finally {
         setSaving(false);
       }
@@ -123,7 +139,7 @@ function LiveGatewayPage(props: GatewayPageProps) {
       try {
         await refreshLifecycle({});
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to refresh WABA status.');
+        setError(formatError(err, 'Failed to refresh WABA status.'));
       } finally {
         setSyncing(false);
       }
@@ -134,7 +150,7 @@ function LiveGatewayPage(props: GatewayPageProps) {
       try {
         await syncTemplates({});
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to sync Meta templates.');
+        setError(formatError(err, 'Failed to sync Meta templates.'));
       } finally {
         setSyncing(false);
       }
