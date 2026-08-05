@@ -630,14 +630,6 @@ export const saveWhatsAppIntegration = mutation({
   },
   handler: async (ctx, args) => {
     const access = await assertHasRole(ctx, "org:admin");
-    const botProfile = await ctx.db
-      .query("botProfiles")
-      .withIndex("by_org", (q) => q.eq("organizationId", access.organizationId))
-      .first();
-
-    if (!botProfile) {
-      throw new Error("Configure Bot Studio before saving WhatsApp integration.");
-    }
 
     const existing = await ctx.db
       .query("whatsappIntegrations")
