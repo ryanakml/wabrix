@@ -630,6 +630,10 @@ export const saveWhatsAppIntegration = mutation({
   },
   handler: async (ctx, args) => {
     const access = await assertHasRole(ctx, "org:admin");
+    const botProfile = await ctx.db
+      .query("botProfiles")
+      .withIndex("by_org", (q) => q.eq("organizationId", access.organizationId))
+      .first();
 
     const existing = await ctx.db
       .query("whatsappIntegrations")
@@ -670,7 +674,7 @@ export const saveWhatsAppIntegration = mutation({
       ? existing._id
       : await ctx.db.insert("whatsappIntegrations", {
           organizationId: access.organizationId,
-          botId: botProfile._id,
+          botId: botProfile?._id,
           phoneNumberId: payload.phoneNumberId,
         businessAccountId: payload.businessAccountId,
         accessTokenEncrypted: payload.accessTokenEncrypted,
@@ -689,7 +693,7 @@ export const saveWhatsAppIntegration = mutation({
 
     if (existing) {
       await ctx.db.patch(existing._id, {
-        botId: botProfile._id,
+        botId: botProfile?._id,
         phoneNumberId: payload.phoneNumberId,
         businessAccountId: payload.businessAccountId,
         accessTokenEncrypted: payload.accessTokenEncrypted,
