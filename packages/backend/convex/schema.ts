@@ -316,7 +316,7 @@ export default defineSchema({
 
   whatsappIntegrations: defineTable({
     organizationId: v.id("organizations"),
-    botId: v.id("botProfiles"),
+    botId: v.optional(v.id("botProfiles")),
     phoneNumberId: v.string(),
     businessAccountId: v.string(),
     accessTokenEncrypted: v.optional(v.string()),
