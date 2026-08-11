@@ -9,6 +9,7 @@ import {
   extractBusinessAccountId,
   extractPhoneNumberId,
   extractProviderEventId,
+  fetchAppSecretViaConvex,
   getWebhookVerificationResult,
   type IngressBindings,
   markWebhookVerifiedViaConvex,
@@ -45,34 +46,43 @@ export function createIngressApp(deps: CreateIngressAppDependencies = {}) {
   });
 
   app.get("/webhooks/whatsapp", async (c) => {
-    const configuredVerifyToken = c.env.META_VERIFY_TOKEN;
-    if (!configuredVerifyToken) {
-      return c.text("Webhook configuration error", 500);
-    }
+    const mode = c.req.query("hub.mode") ?? null;
+    const verifyToken = c.req.query("hub.verify_token") ?? null;
+    const challenge = c.req.query("hub.challenge") ?? null;
 
-    const result = getWebhookVerificationResult(
-      c.req.query("hub.mode") ?? null,
-      c.req.query("hub.verify_token") ?? null,
-      c.req.query("hub.challenge") ?? null,
-      configuredVerifyToken,
-    );
-
-    if (!result.ok) {
-      return c.newResponse(result.body, result.status);
+    if (mode !== "subscribe" || !verifyToken || !challenge) {
+      return c.text("Invalid webhook verification request", 400);
     }
 
     const markWebhookVerified =
       deps.markWebhookVerified ?? markWebhookVerifiedViaConvex;
+    let matchedViaConvex = false;
     try {
-      await markWebhookVerified(c.env, {
-        verifyToken: c.req.query("hub.verify_token") ?? "",
+      const result = await markWebhookVerified(c.env, {
+        verifyToken,
         verifiedAt: Date.now(),
       });
+      matchedViaConvex = Boolean(result && typeof result === "object" && result.matched);
     } catch (error) {
       console.error("WhatsApp verification tracking failed", error);
     }
 
-    return c.text(result.body, 200);
+    if (matchedViaConvex) {
+      return c.text(challenge, 200);
+    }
+
+    const configuredVerifyToken = c.env.META_VERIFY_TOKEN;
+    if (configuredVerifyToken) {
+      const result = getWebhookVerificationResult(
+        mode,
+        verifyToken,
+        challenge,
+        configuredVerifyToken,
+      );
+      return c.newResponse(result.body, result.status);
+    }
+
+    return c.text("Forbidden", 403);
   });
 
   app.post("/webhooks/whatsapp", async (c) => {
@@ -89,28 +99,7 @@ export function createIngressApp(deps: CreateIngressAppDependencies = {}) {
       );
     }
 
-    const appSecret = c.env.META_APP_SECRET;
-    if (!appSecret) {
-      return c.text("Webhook configuration error", 500);
-    }
-
     const rawBody = await readRawBodyPreservingRequest(c.req.raw);
-    const signatureValid = await verifyMetaSignature({
-      rawBody,
-      signatureHeader: c.req.header("x-hub-signature-256"),
-      appSecret,
-    });
-
-    if (!signatureValid) {
-      return c.json(
-        {
-          ok: false,
-          phase: phaseLabel,
-          status: "invalid_signature",
-        },
-        401,
-      );
-    }
 
     let payload: ReturnType<typeof parseWebhookPayload>;
     try {
@@ -127,6 +116,44 @@ export function createIngressApp(deps: CreateIngressAppDependencies = {}) {
     }
 
     const phoneNumberId = extractPhoneNumberId(payload) ?? "unknown";
+    const resolveAppSecret = deps.resolveAppSecret ?? fetchAppSecretViaConvex;
+    let dynamicSecret: string | null = null;
+    if (phoneNumberId !== "unknown") {
+      try {
+        dynamicSecret = await resolveAppSecret(c.env, phoneNumberId);
+      } catch (error) {
+        console.error("WhatsApp app secret lookup failed", error);
+      }
+    }
+
+    const appSecret = dynamicSecret || c.env.META_APP_SECRET;
+    if (!appSecret) {
+      return c.json(
+        {
+          ok: false,
+          phase: phaseLabel,
+          status: "invalid_signature",
+        },
+        401,
+      );
+    }
+
+    const signatureValid = await verifyMetaSignature({
+      rawBody,
+      signatureHeader: c.req.header("x-hub-signature-256"),
+      appSecret,
+    });
+
+    if (!signatureValid) {
+      return c.json(
+        {
+          ok: false,
+          phase: phaseLabel,
+          status: "invalid_signature",
+        },
+        401,
+      );
+    }
     const applyRateLimit = deps.applyRateLimit ?? applyPhoneNumberRateLimit;
     const rateLimitResult = await applyRateLimit(c.env, phoneNumberId);
     if (!rateLimitResult.success) {

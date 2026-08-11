@@ -42,7 +42,11 @@ export type CreateIngressAppDependencies = {
   markWebhookVerified?: (
     env: IngressBindings,
     input: { verifyToken: string; verifiedAt: number },
-  ) => Promise<void>;
+  ) => Promise<{ matched?: boolean; integrationId?: string } | void>;
+  resolveAppSecret?: (
+    env: IngressBindings,
+    phoneNumberId: string,
+  ) => Promise<string | null>;
   applyRateLimit?: (
     env: IngressBindings,
     phoneNumberId: string,
@@ -343,6 +347,39 @@ export async function markWebhookVerifiedViaConvex(
       `Convex verification tracking failed with status ${response.status}`,
     );
   }
+
+  return (await response.json()) as {
+    matched?: boolean;
+    integrationId?: string;
+  };
+}
+
+export async function fetchAppSecretViaConvex(
+  env: IngressBindings,
+  phoneNumberId: string,
+): Promise<string | null> {
+  if (!env.CONVEX_HTTP_URL || !env.CONVEX_SHARED_SECRET || !phoneNumberId) {
+    return null;
+  }
+
+  const response = await fetch(
+    getConvexUrl(env, "/internal/whatsapp/app-secret"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${getRequiredEnv(env, "CONVEX_SHARED_SECRET")}`,
+      },
+      body: JSON.stringify({ phoneNumberId }),
+    },
+  );
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const data = (await response.json()) as { appSecret?: string | null };
+  return data.appSecret ?? null;
 }
 
 export async function applyPhoneNumberRateLimit(

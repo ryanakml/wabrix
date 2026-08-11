@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { internalMutation } from "./_generated/server.js";
+import { internalMutation, internalQuery } from "./_generated/server.js";
 import { internal } from "./_generated/api.js";
 import { hashSecret } from "./lib/crypto.js";
 
@@ -281,4 +281,20 @@ export const markWebhookVerified = internalMutation({
     verifiedAt: v.number(),
   },
   handler: async (ctx, args) => markWhatsappWebhookVerifiedByToken(ctx, args),
+});
+
+export const getAppSecretByPhoneNumberId = internalQuery({
+  args: {
+    phoneNumberId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const integration = await ctx.db
+      .query("whatsappIntegrations")
+      .withIndex("by_phone_number_id", (q) => q.eq("phoneNumberId", args.phoneNumberId))
+      .first();
+
+    return {
+      appSecretEncrypted: integration?.appSecretEncrypted ?? null,
+    };
+  },
 });

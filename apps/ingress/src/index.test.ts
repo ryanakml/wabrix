@@ -397,4 +397,74 @@ describe("ingress worker", () => {
       }),
     );
   });
+
+  it("verifies GET challenge dynamically via Convex when META_VERIFY_TOKEN is omitted", async () => {
+    const markWebhookVerified = vi.fn(async () => ({ matched: true }));
+    const app = createIngressApp({ markWebhookVerified });
+    const envWithoutMetaSecrets = {
+      ENVIRONMENT: "staging",
+      CONVEX_HTTP_URL: "https://example.convex.site",
+      CONVEX_SHARED_SECRET: "phase-6-shared-secret",
+    };
+
+    const response = await app.request(
+      "http://localhost/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=random_workspace_token&hub.challenge=challenge_dyn",
+      undefined,
+      envWithoutMetaSecrets,
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe("challenge_dyn");
+  });
+
+  it("verifies POST signature dynamically via Convex appSecret when META_APP_SECRET is omitted", async () => {
+    const workspaceSecret = "workspace_custom_app_secret_999";
+    const resolveAppSecret = vi.fn(async () => workspaceSecret);
+    const persistWebhookEvent = vi.fn(async () => ({
+      eventId: "event_dyn",
+      duplicate: false,
+      mediaWorkEnqueued: false,
+      processingStatus: "received",
+    }));
+    const app = createIngressApp({ resolveAppSecret, persistWebhookEvent });
+    const envWithoutMetaSecrets = {
+      ENVIRONMENT: "staging",
+      CONVEX_HTTP_URL: "https://example.convex.site",
+      CONVEX_SHARED_SECRET: "phase-6-shared-secret",
+    };
+    const rawBody = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "waba_dyn",
+          changes: [
+            {
+              field: "messages",
+              value: {
+                metadata: { phone_number_id: "phone_dyn_1" },
+                messages: [{ id: "wamid.dyn.1", type: "text" }],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const sig = await signMetaPayload(rawBody, workspaceSecret);
+
+    const response = await app.request(
+      "http://localhost/webhooks/whatsapp",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-hub-signature-256": `sha256=${sig}`,
+        },
+        body: rawBody,
+      },
+      envWithoutMetaSecrets,
+    );
+
+    expect(response.status).toBe(200);
+    expect(resolveAppSecret).toHaveBeenCalledWith(envWithoutMetaSecrets, "phone_dyn_1");
+  });
 });

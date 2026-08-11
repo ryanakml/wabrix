@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { Webhook } from "svix";
 import { internal } from "./_generated/api.js";
 import { httpAction } from "./_generated/server.js";
+import { decryptSecret } from "./lib/crypto.js";
 
 const http = httpRouter();
 
@@ -214,6 +215,38 @@ http.route({
     } catch (error) {
       console.error("WhatsApp verification tracking failed", error);
       return new Response("Webhook processing failed", { status: 500 });
+    }
+  }),
+});
+
+http.route({
+  path: "/internal/whatsapp/app-secret",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const authFailure = requireSharedSecret(request);
+    if (authFailure) {
+      return authFailure;
+    }
+
+    try {
+      const payload = (await request.json()) as {
+        phoneNumberId?: string;
+      };
+      const phoneNumberId = payload.phoneNumberId?.trim();
+      if (!phoneNumberId) {
+        return Response.json({ appSecret: null }, { status: 200 });
+      }
+
+      const record = await ctx.runQuery(
+        internal.whatsappWebhookEvents.getAppSecretByPhoneNumberId,
+        { phoneNumberId },
+      );
+
+      const appSecret = await decryptSecret(record.appSecretEncrypted);
+      return Response.json({ appSecret }, { status: 200 });
+    } catch (error) {
+      console.error("WhatsApp app secret lookup failed", error);
+      return new Response("App secret lookup failed", { status: 500 });
     }
   }),
 });
