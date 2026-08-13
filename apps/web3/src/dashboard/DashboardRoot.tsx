@@ -14,7 +14,7 @@ import { ConnectedHomePage } from './pages/ConnectedHomePage';
 import { ConnectedInboxPage } from './pages/ConnectedInboxPage';
 import { ConnectedKnowledgePage } from './pages/ConnectedKnowledgePage';
 import { ConnectedBotStudioPage } from './pages/ConnectedBotStudioPage';
-import { ContactsPage } from './pages/ContactsPage';
+import { ConnectedContactsPage } from './pages/ConnectedContactsPage';
 import { ConnectedGatewayPage } from './pages/ConnectedGatewayPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
@@ -274,7 +274,8 @@ export const DashboardRoot: React.FC<{
               )}
 
               {activeTab === 'contacts' && (
-                <ContactsPage
+                <ConnectedContactsPage
+                  workspace={workspace}
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}

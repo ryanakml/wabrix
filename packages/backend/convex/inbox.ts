@@ -1163,6 +1163,12 @@ export const getInboxContactsState = query({
           id: contact._id,
           name: contact.profileName ?? contact.waId,
           phone: contact.waId,
+          countryCode: contact.countryCode ?? null,
+          optOut: contact.optOut,
+          botPaused: activeConversation?.botPaused ?? false,
+          serviceWindowExpiresAt:
+            activeConversation?.serviceWindowExpiresAt ??
+            contact.serviceWindowExpiresAt,
           status:
             serviceWindowOpen == null
               ? null

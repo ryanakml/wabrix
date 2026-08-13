@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { ResponsiveSheet } from '../components/common/ResponsiveSheet';
+import SpinnerBars from '../components/common/SpinnerBars';
 import { useViewport } from '../hooks/useViewport';
+import type { ContactsLiveBridge } from './contactsTypes';
 
 export interface CustomerContact {
   id: string;
@@ -34,6 +36,7 @@ export interface CustomerContact {
   handler: 'AI Bot' | 'Operator' | 'Opted out';
   totalMessages: number;
   ragCitations: number;
+  conversationId?: string | null;
 }
 
 const SAMPLE_CONTACTS: CustomerContact[] = [
@@ -183,7 +186,7 @@ const SAMPLE_CONTACTS: CustomerContact[] = [
   },
 ];
 
-interface ContactsPageProps {
+export interface ContactsPageProps {
   onToggleSidebar?: () => void;
   isSidebarOpen?: boolean;
   onOpenChatWithContact?: (contactId: string) => void;
@@ -192,6 +195,7 @@ interface ContactsPageProps {
   workspaceName?: string;
   onOpenWorkspace?: () => void;
   onOpenSearch?: () => void;
+  liveBridge?: ContactsLiveBridge;
 }
 
 export const ContactsPage: React.FC<ContactsPageProps> = ({
@@ -203,18 +207,29 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
   workspaceName = 'Workspace',
   onOpenWorkspace,
   onOpenSearch,
+  liveBridge,
 }) => {
   const { isMobile, isDesktop } = useViewport();
+  const isLive = Boolean(liveBridge);
 
   // Dual-State: Empty State vs Populated Steep Entities > Customers Table
-  const [hasData, setHasData] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>('c-1');
+  const [demoHasData, setDemoHasData] = useState(true);
+  const contactsList: CustomerContact[] = isLive
+    ? (liveBridge?.contacts ?? []).map((c) => ({
+        ...c,
+        totalMessages: 0,
+        ragCitations: 0,
+      }))
+    : SAMPLE_CONTACTS;
+  const hasData = isLive ? contactsList.length > 0 : demoHasData;
+
+  const [selectedId, setSelectedId] = useState<string | null>(isLive ? null : 'c-1');
   const [isMobileInspectorOpen, setIsMobileInspectorOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'all' | 'open' | 'bot' | 'operator'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isCopied, setIsCopied] = useState(false);
 
-  const filteredContacts = SAMPLE_CONTACTS.filter((c) => {
+  const filteredContacts = contactsList.filter((c) => {
     if (activeFilter === 'open' && !c.windowOpen) return false;
     if (activeFilter === 'bot' && c.handler !== 'AI Bot') return false;
     if (activeFilter === 'operator' && c.handler !== 'Operator') return false;
@@ -229,7 +244,29 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
   });
 
   const selectedContact =
-    SAMPLE_CONTACTS.find((c) => c.id === selectedId) || null;
+    contactsList.find((c) => c.id === selectedId) || null;
+
+  const handleDownloadCsv = () => {
+    const header = ['Name', 'Phone', 'Country', 'Last Inbound', '24h Window', 'Handler'];
+    const rows = filteredContacts.map((c) => [
+      c.name,
+      c.waId,
+      c.country,
+      c.lastInbound,
+      c.windowLabel,
+      c.handler,
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'whatsapp-contacts.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleCopy = (txt: string) => {
     navigator.clipboard.writeText(txt);
@@ -361,7 +398,9 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
             type="button"
             onClick={() => {
               if (!isDesktop) setIsMobileInspectorOpen(false);
-              if (onOpenChatWithContact) onOpenChatWithContact(selectedContact.id);
+              if (onOpenChatWithContact) {
+                onOpenChatWithContact(selectedContact.conversationId || selectedContact.id);
+              }
             }}
             className="w-full min-h-[44px] md:min-h-0 py-2 md:py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer group"
           >
@@ -372,36 +411,40 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
             <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)] group-hover:text-[var(--fg-primary)]" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (!isDesktop) setIsMobileInspectorOpen(false);
-              if (onOpenChatWithContact) onOpenChatWithContact(selectedContact.id);
-            }}
-            className="w-full min-h-[44px] md:min-h-0 py-2 md:py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer group"
-          >
-            <span className="flex items-center gap-2.5">
-              <Diamond className="w-3 h-3 fill-[var(--fg-muted)] text-[var(--fg-muted)]" />
-              <span>Total messages ({selectedContact.totalMessages})</span>
-            </span>
-            <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)] group-hover:text-[var(--fg-primary)]" />
-          </button>
+          {!isLive && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isDesktop) setIsMobileInspectorOpen(false);
+                  if (onOpenChatWithContact) onOpenChatWithContact(selectedContact.id);
+                }}
+                className="w-full min-h-[44px] md:min-h-0 py-2 md:py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer group"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Diamond className="w-3 h-3 fill-[var(--fg-muted)] text-[var(--fg-muted)]" />
+                  <span>Total messages ({selectedContact.totalMessages})</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)] group-hover:text-[var(--fg-primary)]" />
+              </button>
 
-          <div className="py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)]">
-            <span className="flex items-center gap-2.5">
-              <Diamond className="w-3 h-3 fill-[var(--fg-muted)] text-[var(--fg-muted)]" />
-              <span>RAG citations ({selectedContact.ragCitations})</span>
-            </span>
-            <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)]" />
-          </div>
+              <div className="py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)]">
+                <span className="flex items-center gap-2.5">
+                  <Diamond className="w-3 h-3 fill-[var(--fg-muted)] text-[var(--fg-muted)]" />
+                  <span>RAG citations ({selectedContact.ragCitations})</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)]" />
+              </div>
 
-          <div className="py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)]">
-            <span className="flex items-center gap-2.5">
-              <Diamond className="w-3 h-3 fill-[var(--fg-muted)] text-[var(--fg-muted)]" />
-              <span>Avg AI reply latency (1.4s)</span>
-            </span>
-            <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)]" />
-          </div>
+              <div className="py-1.5 flex items-center justify-between text-[12.5px] text-[var(--fg-body)]">
+                <span className="flex items-center gap-2.5">
+                  <Diamond className="w-3 h-3 fill-[var(--fg-muted)] text-[var(--fg-muted)]" />
+                  <span>Avg AI reply latency (1.4s)</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--fg-faint)]" />
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
@@ -423,34 +466,36 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
               <div className="flex items-center gap-1.5 sm:gap-2.5">
                 <button
                   type="button"
-                  onClick={() => alert('Downloading contacts CSV...')}
+                  onClick={handleDownloadCsv}
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-colors cursor-pointer"
                   title="Download CSV"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Download</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setHasData(false)}
-                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
-                  title="Switch back to pristine empty state"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Empty state</span>
-                </button>
+                {!isLive && (
+                  <button
+                    type="button"
+                    onClick={() => setDemoHasData(false)}
+                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
+                    title="Switch back to pristine empty state"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Empty state</span>
+                  </button>
+                )}
               </div>
-            ) : (
+            ) : !isLive ? (
               <button
                 type="button"
-                onClick={() => setHasData(true)}
+                onClick={() => setDemoHasData(true)}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
                 title="Load live demo state"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span className="hidden sm:inline">Live demo state</span>
               </button>
-            )
+            ) : undefined
           }
         />
       ) : (
@@ -473,52 +518,60 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
             {hasData ? (
               <>
                 <button
-                  onClick={() => alert('Downloading contacts CSV...')}
+                  onClick={handleDownloadCsv}
                   className="flex items-center gap-1.5 text-[12.5px] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download</span>
                 </button>
-                <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
-                  <Link2 className="w-3.5 h-3.5" />
-                </button>
-                <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
-                  <Star className="w-3.5 h-3.5" />
-                </button>
-                <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
-                  <SquarePen className="w-3.5 h-3.5" />
-                </button>
-                <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
-                  <MoreHorizontal className="w-3.5 h-3.5" />
-                </button>
-                <div className="w-px h-3.5 bg-[var(--edge-card-empty)]" />
-                <button
-                  onClick={() => setHasData(false)}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
-                  title="Switch back to pristine empty state"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Empty state</span>
-                </button>
+                {!isLive && (
+                  <>
+                    <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
+                      <Link2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
+                      <Star className="w-3.5 h-3.5" />
+                    </button>
+                    <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
+                      <SquarePen className="w-3.5 h-3.5" />
+                    </button>
+                    <button className="p-1 text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors cursor-pointer">
+                      <MoreHorizontal className="w-3.5 h-3.5" />
+                    </button>
+                    <div className="w-px h-3.5 bg-[var(--edge-card-empty)]" />
+                    <button
+                      onClick={() => setDemoHasData(false)}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] transition-all cursor-pointer"
+                      title="Switch back to pristine empty state"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Empty state</span>
+                    </button>
+                  </>
+                )}
               </>
-            ) : (
+            ) : !isLive ? (
               <button
-                onClick={() => setHasData(true)}
+                onClick={() => setDemoHasData(true)}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-header-hover)] border border-transparent hover:border-[var(--edge-control-subtle)] transition-all cursor-pointer"
                 title="Load live demo state"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span>Live demo state</span>
               </button>
-            )}
+            ) : null}
           </div>
         </header>
       )}
 
       {/* ========================================================================= */}
-      {/* STATE A: PRISTINE EMPTY STATE (1:1 with Steep Placeholder)               */}
+      {/* STATE A: LOADING OR PRISTINE EMPTY STATE                                  */}
       {/* ========================================================================= */}
-      {!hasData ? (
+      {isLive && liveBridge?.loading ? (
+        <div className="flex-1 flex items-center justify-center">
+          <SpinnerBars />
+        </div>
+      ) : !hasData ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-6 text-center pb-20 md:pb-0">
           <div className="w-[96px] h-[96px] sm:w-[110px] sm:h-[110px] mb-3 flex items-center justify-center pointer-events-none opacity-90">
             <img
@@ -533,17 +586,21 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
           </h2>
 
           <p className="text-[var(--fg-muted)] text-[13.5px] sm:text-[14px] leading-relaxed max-w-[380px] mb-6">
-            Manage your WhatsApp customer profiles, 24-hour service windows, and conversation history.
+            {isLive
+              ? 'Contacts appear here automatically when customers message your WhatsApp number.'
+              : 'Manage your WhatsApp customer profiles, 24-hour service windows, and conversation history.'}
           </p>
 
-          <button
-            type="button"
-            onClick={() => setHasData(true)}
-            data-touch-target="primary"
-            className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
-          >
-            Export CSV
-          </button>
+          {!isLive && (
+            <button
+              type="button"
+              onClick={() => setDemoHasData(true)}
+              data-touch-target="primary"
+              className="min-h-[44px] md:min-h-0 px-4 py-1.5 rounded-full bg-[var(--action-secondary-bg)] text-[var(--fg-primary)] text-[13px] font-medium border border-[var(--edge-control)] hover:bg-[var(--action-secondary-hover)] transition-all cursor-pointer"
+            >
+              Load demo contacts
+            </button>
+          )}
         </div>
       ) : (
         /* ========================================================================= */
