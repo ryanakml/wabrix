@@ -178,6 +178,16 @@ export const seedInboxShowcase = internalMutation({
     if (!integration) {
       throw new Error(`No whatsappIntegrations row found for org ${clerkOrgId}`);
     }
+    const fallbackBot = integration.botId
+      ? null
+      : await ctx.db
+          .query("botProfiles")
+          .withIndex("by_org", (q) => q.eq("organizationId", org._id))
+          .first();
+    const botId = integration.botId ?? fallbackBot?._id;
+    if (!botId) {
+      throw new Error(`No botProfiles row found for org ${clerkOrgId}`);
+    }
 
     // Reset any prior showcase rows first so the seed is idempotent while leaving real threads untouched.
     await clearSeededForOrg(ctx, org._id);
@@ -282,7 +292,7 @@ export const seedInboxShowcase = internalMutation({
       const contactId = await ctx.db.insert("whatsappContacts", {
         organizationId: org._id,
         integrationId: integration._id,
-        botId: integration.botId,
+        botId,
         waId,
         profileName: "Nailan Pratama",
         countryCode: "ID",
@@ -371,7 +381,7 @@ export const seedInboxShowcase = internalMutation({
       const contactId = await ctx.db.insert("whatsappContacts", {
         organizationId: org._id,
         integrationId: integration._id,
-        botId: integration.botId,
+        botId,
         waId,
         profileName: "Sarah Jenkins",
         countryCode: "US",
@@ -494,7 +504,7 @@ export const seedInboxShowcase = internalMutation({
       const contactId = await ctx.db.insert("whatsappContacts", {
         organizationId: org._id,
         integrationId: integration._id,
-        botId: integration.botId,
+        botId,
         waId,
         profileName: "Alex Chen",
         countryCode: "SG",
@@ -587,7 +597,7 @@ export const seedInboxShowcase = internalMutation({
       const contactId = await ctx.db.insert("whatsappContacts", {
         organizationId: org._id,
         integrationId: integration._id,
-        botId: integration.botId,
+        botId,
         waId,
         profileName: "Rizky Ramadhan",
         countryCode: "ID",
