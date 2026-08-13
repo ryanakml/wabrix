@@ -89,13 +89,25 @@ function getOrgSnapshot(orgId: string): OrgSnapshot {
 
 function LiveInboxPage({
   orgId,
+  requestedConversationId,
+  onConsumeRequestedConversation,
   ...props
-}: InboxPageProps & { orgId: string }) {
+}: InboxPageProps & {
+  orgId: string;
+  requestedConversationId?: string | null;
+  onConsumeRequestedConversation?: () => void;
+}) {
   const snap = getOrgSnapshot(orgId);
   const [selectedConversationId, setSelectedConversationId] = useState<string | undefined>(
-    () => snap.selectedId,
+    () => requestedConversationId || snap.selectedId,
   );
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!requestedConversationId) return;
+    setSelectedConversationId(requestedConversationId);
+    onConsumeRequestedConversation?.();
+  }, [requestedConversationId, onConsumeRequestedConversation]);
 
   // Keep the conversation list & templates on a stable {} query so switching threads never clears the 3-island shell.
   const liveChat = useQuery(api.inbox.getInboxChatWorkspace, {});
@@ -469,14 +481,27 @@ function LiveInboxPage({
 
 export function ConnectedInboxPage({
   workspace,
+  requestedConversationId,
+  onConsumeRequestedConversation,
   ...props
-}: InboxPageProps & { workspace: DashboardWorkspace }) {
+}: InboxPageProps & {
+  workspace: DashboardWorkspace;
+  requestedConversationId?: string | null;
+  onConsumeRequestedConversation?: () => void;
+}) {
   const previewParam =
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('preview')
       : null;
   if (previewParam !== 'demo' && previewParam !== 'seeded' && !workspace.seeded && workspace.orgId) {
-    return <LiveInboxPage {...props} orgId={workspace.orgId} />;
+    return (
+      <LiveInboxPage
+        {...props}
+        orgId={workspace.orgId}
+        requestedConversationId={requestedConversationId}
+        onConsumeRequestedConversation={onConsumeRequestedConversation}
+      />
+    );
   }
   return <InboxPage {...props} />;
 }

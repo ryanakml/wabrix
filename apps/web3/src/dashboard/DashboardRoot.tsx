@@ -85,6 +85,7 @@ export const DashboardRoot: React.FC<{
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isInboxMobileThreadOpen, setIsInboxMobileThreadOpen] = useState(false);
+  const [requestedConversationId, setRequestedConversationId] = useState<string | null>(null);
 
   // Sync active tab with URL hash
   useEffect(() => {
@@ -247,6 +248,8 @@ export const DashboardRoot: React.FC<{
           /* Live Inbox manages its own 1-island (empty) or 3-island (populated) split */
           <ConnectedInboxPage
             workspace={workspace}
+            requestedConversationId={requestedConversationId}
+            onConsumeRequestedConversation={() => setRequestedConversationId(null)}
             isSidebarOpen={isSidebarOpen}
             onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             {...sharedHeaderChromeProps}
@@ -279,7 +282,10 @@ export const DashboardRoot: React.FC<{
                   isSidebarOpen={isSidebarOpen}
                   onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
                   {...sharedHeaderChromeProps}
-                  onOpenChatWithContact={() => handleSelectTab('inbox')}
+                  onOpenChatWithContact={(conversationId) => {
+                    setRequestedConversationId(conversationId);
+                    handleSelectTab('inbox');
+                  }}
                 />
               )}
 
