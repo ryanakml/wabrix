@@ -189,7 +189,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                   <span>Contacts</span>
                 </span>
-                <span className="text-[11px] text-[var(--fg-muted)] font-mono">142</span>
               </button>
 
               <button
@@ -203,40 +202,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                   <span>WABA Gateway</span>
                 </span>
-                <span className="w-2 h-2 rounded-full bg-[#25d366]" title="Meta Cloud API v23.0 active" />
               </button>
 
-              <button
-                type="button"
-                onClick={closeAnd(() => onSelectTab('metrics'))}
-                className={drawerNavButtonClass(activeTab === 'metrics')}
-              >
-                <span className="flex items-center gap-3">
-                  <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                  </svg>
-                  <span>Analytics</span>
-                </span>
-              </button>
-
-              <div className="pt-2 mt-2 border-t border-[var(--edge-hairline)]">
-                <div className="text-[11px] font-medium text-[var(--fg-faint)] px-3 mb-1 tracking-wider uppercase">
-                  Teams &amp; System
-                </div>
-                <button
-                  type="button"
-                  onClick={closeAnd(() => onSelectTab('all-teams'))}
-                  className={drawerNavButtonClass(activeTab === 'all-teams')}
-                >
-                  <span className="flex items-center gap-3">
-                    <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6h16M4 12h16M4 18h16" />
-                    </svg>
-                    <span>All teams</span>
-                  </span>
-                </button>
-
-                {onOpenSettings && (
+              {onOpenSettings && (
+                <div className="pt-2 mt-2 border-t border-[var(--edge-hairline)]">
                   <button
                     type="button"
                     onClick={closeAnd(onOpenSettings)}
@@ -247,8 +216,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span>Workspace Settings</span>
                     </span>
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </nav>
           </div>
 
@@ -420,7 +389,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </svg>
               <span>Contacts</span>
             </div>
-            <span className="text-[10px] text-[var(--fg-muted)] font-mono">142</span>
           </button>
 
           {/* WABA Gateway (Infrastructure & Health) */}
@@ -438,44 +406,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </svg>
               <span>WABA Gateway</span>
             </div>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#25d366]" title="Meta Cloud API v23.0 active" />
-          </button>
-
-          {/* Analytics / Metrics */}
-          <button
-            onClick={() => onSelectTab('metrics')}
-            className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer ${
-              activeTab === 'metrics'
-                ? 'bg-[var(--app-sidebar-active)] text-[var(--fg-primary)] font-medium shadow-sm'
-                : 'text-[var(--fg-muted)] hover:text-[var(--fg-nav-hover)] hover:bg-[var(--app-sidebar-hover)]'
-            }`}
-          >
-            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-            <span>Analytics</span>
           </button>
         </nav>
-
-        {/* Teams Section */}
-        <div className="mt-4 pt-3 border-t border-[var(--edge-hairline)]">
-          <div className="text-[11px] font-medium text-[var(--fg-faint)] px-2 mb-1 tracking-wider uppercase">
-            Workspace
-          </div>
-          <button
-            onClick={() => onSelectTab('all-teams')}
-            className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-[13px] transition-colors cursor-pointer ${
-              activeTab === 'all-teams'
-                ? 'bg-[var(--app-sidebar-active)] text-[var(--fg-primary)] font-medium shadow-sm'
-                : 'text-[var(--fg-muted)] hover:text-[var(--fg-nav-hover)] hover:bg-[var(--app-sidebar-hover)]'
-            }`}
-          >
-            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            <span>All teams</span>
-          </button>
-        </div>
       </div>
 
       {/* Help and resources */}
