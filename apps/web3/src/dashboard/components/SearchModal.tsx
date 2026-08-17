@@ -1,11 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
-  BarChart2,
   BookOpen,
   Bot,
   Home,
   Inbox,
-  Menu,
   Search,
   Settings,
   Users,
@@ -50,8 +48,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     { label: 'Knowledge Base', tab: 'knowledge' as NavItem, Icon: BookOpen },
     { label: 'Contacts', tab: 'contacts' as NavItem, Icon: Users },
     { label: 'WABA Gateway', tab: 'gateway' as NavItem, Icon: Wifi },
-    { label: 'Analytics', tab: 'metrics' as NavItem, Icon: BarChart2 },
-    { label: 'All teams', tab: 'all-teams' as NavItem, Icon: Menu },
   ];
 
   const normalizedQuery = query.trim().toLowerCase();
