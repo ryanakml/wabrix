@@ -253,7 +253,9 @@ export function HomePage({
                     onAttachDoc={onNavigateToKnowledge} onMentionMetric={() => setShowMetricPicker(true)}
                     timePeriod={String(days)} timeOptions={PERIOD_OPTIONS} onTimeChange={handlePeriodChange}
                     isSubmitting={submitting} className="min-h-[96px]" />
-
+                  <div className="mt-3 sm:mt-4">
+                    <NeedsAttention metric={view.metrics.attention} open={open} />
+                  </div>
                 </div>
                 <div className="relative lg:col-span-4 pt-1">
                   <h3 className="text-[12px] font-medium text-[var(--fg-secondary)] mb-2">Recent chats</h3>
@@ -261,7 +263,7 @@ export function HomePage({
                     ? <SpinnerBars className="py-2" />
                     : recentChats.length === 0 && <p className="text-[12px] text-[var(--fg-muted-alt)]">No recent chats yet</p>}
                   <div className="space-y-1">
-                    {recentChats.map((chat) => (
+                    {recentChats.slice(0, 4).map((chat) => (
                       <button key={chat.id} type="button" onClick={() => onOpenRecentChat?.(chat)} title={chat.latestIncomingPreview}
                         className="w-full min-h-[36px] md:min-h-0 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] md:text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] hover:bg-[var(--app-recent-hover)] transition-all text-left cursor-pointer group">
                         <span className="flex items-center gap-2 truncate min-w-0">
@@ -273,9 +275,6 @@ export function HomePage({
                     ))}
                   </div>
                 </div>
-              </div>
-              <div className="mt-3 sm:mt-4">
-                <NeedsAttention metric={view.metrics.attention} open={open} />
               </div>
             </div>
             <OverviewBento snapshot={view} open={open} />
