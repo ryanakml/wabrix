@@ -21,12 +21,17 @@ META_VERIFY_TOKEN = "test_verify_token"
 [env.staging]
 name = "wabrix-ingress-staging"
 
+[[env.staging.ratelimits]]
+name = "WHATSAPP_WEBHOOK_RATE_LIMITER"
+namespace_id = "2001"
+
+  [env.staging.ratelimits.simple]
+  limit = 30
+  period = 10
+
 [env.staging.vars]
 ENVIRONMENT = "staging"
 CONVEX_HTTP_URL = "https://combative-hamster-688.convex.site"
-CONVEX_SHARED_SECRET = "replace-me"
-META_APP_SECRET = "replace-me"
-META_VERIFY_TOKEN = "replace-me"
 
 [env.production]
 name = "wabrix-ingress-production"
