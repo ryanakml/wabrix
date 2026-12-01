@@ -322,6 +322,7 @@ export default defineSchema({
     waId: v.string(),
     profileName: v.optional(v.string()),
     activeConversationId: v.optional(v.id("conversations")),
+    countryCode: v.optional(v.string()),
     optOut: v.boolean(),
     optOutReason: v.optional(v.string()),
     optOutUpdatedAt: v.optional(v.number()),
@@ -766,6 +767,7 @@ export default defineSchema({
     aiTotalTokens: v.number(),
     aiEstimatedCostUsd: v.number(),
     inboundMessageCount: v.number(),
+    inboundByCountry: v.optional(v.record(v.string(), v.number())),
     outboundMessageCount: v.number(),
     outboundTemplateMessageCount: v.number(),
     deliverySentCount: v.number(),
@@ -779,6 +781,12 @@ export default defineSchema({
   })
     .index("by_org_period_key", ["organizationId", "periodKey"])
     .index("by_org_period_start", ["organizationId", "periodStart"]),
+
+  inboundDailyCounts: defineTable({
+    organizationId: v.id("organizations"),
+    dayStart: v.number(),
+    count: v.number(),
+  }).index("by_organizationId_and_dayStart", ["organizationId", "dayStart"]),
 
   billingEvents: defineTable({
     organizationId: v.optional(v.id("organizations")),

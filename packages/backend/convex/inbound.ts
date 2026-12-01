@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import {
   internalMutation,
@@ -14,6 +15,12 @@ const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MEDIA_DOWNLOAD_DEADLINE_MS = 4 * 60 * 1000;
 const OPT_OUT_KEYWORDS = new Set(["stop", "unsubscribe", "opt out", "quit"]);
 const OPT_IN_KEYWORDS = new Set(["start", "unstop", "subscribe"]);
+
+function inferCountryCodeFromWaId(waId: string) {
+  const digits = waId.replace(/\D/g, "");
+  const phone = parsePhoneNumberFromString(`+${digits}`, { extract: false });
+  return phone?.isPossible() ? phone.country : undefined;
+}
 
 type RawWhatsappPayload = {
   object?: string;
@@ -274,11 +281,14 @@ export async function upsertWhatsappContact(
   const now = Date.now();
   const serviceWindowExpiresAt = receivedAt + SERVICE_WINDOW_MS;
 
+  const countryCode = inferCountryCodeFromWaId(waId);
+
   if (existing) {
     await ctx.db.patch(existing._id, {
       integrationId,
       botId,
       profileName: profileName ?? existing.profileName,
+      countryCode,
       lastInboundAt: Math.max(existing.lastInboundAt, receivedAt),
       serviceWindowExpiresAt: Math.max(
         existing.serviceWindowExpiresAt,
@@ -292,6 +302,7 @@ export async function upsertWhatsappContact(
       integrationId,
       botId,
       profileName: profileName ?? existing.profileName,
+      countryCode,
       optOut: existing.optOut,
       optOutReason: existing.optOutReason,
       optOutUpdatedAt: existing.optOutUpdatedAt,
@@ -310,6 +321,7 @@ export async function upsertWhatsappContact(
     botId,
     waId,
     profileName,
+    countryCode,
     optOut: false,
     optOutReason: undefined,
     optOutUpdatedAt: undefined,
@@ -327,6 +339,7 @@ export async function upsertWhatsappContact(
     botId,
     waId,
     profileName,
+    countryCode,
     optOut: false,
     optOutReason: undefined,
     optOutUpdatedAt: undefined,
@@ -604,6 +617,8 @@ export async function processStoredWhatsappWebhookEvent(
       await ctx.runMutation(internal.billing.incrementUsageCountersMutation, {
         organizationId: webhookEvent.organizationId,
         inboundMessageCount: 1,
+        inboundCountryCode: contact.countryCode,
+        now,
       });
     }
 

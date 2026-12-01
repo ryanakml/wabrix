@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   normalizeInboundWhatsappMessages,
   processStoredWhatsappWebhookEvent,
@@ -269,22 +269,29 @@ describe("phase 7 inbound processor", () => {
     expect(db.tables.whatsappMessages).toHaveLength(2);
   });
 
-  it("does not duplicate transcript rows when the same provider message id is processed again", async () => {
+  it("deduplicates the transcript and country count when the same provider message is processed again", async () => {
     const db = createFakeDb();
+    const runMutation = vi.fn();
     const event = {
       _id: "event_1",
-      rawPayload: buildTextPayload({ messageId: "wamid.same" }),
+      rawPayload: buildTextPayload({ messageId: "wamid.same", waId: "14165550123" }),
       receivedAt: 1_710_000_000_000,
       organizationId: "org_1",
       integrationId: "integration_1",
       botId: "bot_1",
     };
 
-    await processStoredWhatsappWebhookEvent({ db } as never, event as never);
-    await processStoredWhatsappWebhookEvent({ db } as never, event as never);
+    await processStoredWhatsappWebhookEvent({ db, runMutation } as never, event as never);
+    await processStoredWhatsappWebhookEvent({ db, runMutation } as never, event as never);
 
     expect(db.tables.messages).toHaveLength(1);
     expect(db.tables.whatsappMessages).toHaveLength(1);
+    expect(db.tables.whatsappContacts[0]?.countryCode).toBe("CA");
+    expect(runMutation).toHaveBeenCalledTimes(1);
+    expect(runMutation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      inboundCountryCode: "CA",
+      inboundMessageCount: 1,
+    }));
   });
 
   it("persists every inbound message in a spam burst payload", async () => {
